@@ -1013,6 +1013,7 @@
             "map": {
                 "abbreviated-accounts": "uk-bus:AbbreviatedAccounts",
                 "abridged-accounts": "uk-bus:AbridgedAccounts",
+                "filleted-accounts": "uk-bus:FilletedAccounts",
                 "full-accounts": "uk-bus:FullAccounts"
             }
         },

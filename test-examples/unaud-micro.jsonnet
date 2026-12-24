@@ -5,7 +5,7 @@ local elts = {
     "element": "frs102",
     "accounting_standards": "micro-entities",
     "accounts_status": "audit-exempt-no-accountants-report",
-    "accounts_type": "abridged-accounts",
+    "accounts_type": "filleted-accounts",
     "title": "Unaudited Micro-Entity Accounts",
     "accounts_file": "example2.gnucash",
     "accounts_kind": "piecash",
@@ -47,7 +47,7 @@ local accts = {
         l.frs102(accts)
             .with_accounting_standards("micro-entities")
             .with_accounts_status("audit-exempt-no-accountants-report")
-            .with_accounts_type("abridged-accounts")
+            .with_accounts_type("filleted-accounts")
             .with_title("Unaudited Micro-Entity Accounts")
             .with_accounts_kind("piecash")
             .with_accounts_file("example2.gnucash")
