@@ -18,7 +18,9 @@
 	    "ct-net-trading-profits",
 	    "ct-trading-losses",
 	    "ct-profit-before-tax-total",
-	    "ct-tax-total"
+	    "ct-tax-total",
+	    "marginal-rate-relief-for-ring-fence-trades-payable",
+	    "tax-payable"
 	]
     },
     {
