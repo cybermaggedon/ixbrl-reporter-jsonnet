@@ -168,15 +168,15 @@
         }
     },
     "namespaces": {
-        "ct-comp": "http://www.hmrc.gov.uk/schemas/ct/comp/2024-01-01",
-        "dpl": "http://xbrl.frc.org.uk/dpl/2025-01-01",
-        "uk-core": "http://xbrl.frc.org.uk/fr/2025-01-01/core",
-        "uk-bus": "http://xbrl.frc.org.uk/cd/2025-01-01/business",
-        "uk-geo": "http://xbrl.frc.org.uk/cd/2025-01-01/countries"
+        "ct-comp": "http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01",
+        "dpl": "http://xbrl.frc.org.uk/dpl/2026-01-01",
+        "uk-core": "http://xbrl.frc.org.uk/fr/2026-01-01/core",
+        "uk-bus": "http://xbrl.frc.org.uk/cd/2026-01-01/business",
+        "uk-geo": "http://xbrl.frc.org.uk/cd/2026-01-01/countries"
     },
     "schema": [
-        "http://www.hmrc.gov.uk/schemas/ct/comp/2024-01-01/ct-comp-2024.xsd",
-        "https://xbrl.frc.org.uk/dpl/2025-01-01/dpl-2025-01-01.xsd"
+        "http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01/ct-comp-2025.xsd",
+        "https://xbrl.frc.org.uk/dpl/2026-01-01/dpl-2026-01-01.xsd"
     ],
     "sign-reversed": {
         "accountancy": true,
@@ -257,7 +257,7 @@
         "rnd-proj1-qualifying-software": "ct-comp:SubsidisedQualifyingExpenditureOnIn-HouseDirectRDIncurredOnSoftwareOrConsumableItems",
         "rnd-proj1-qualifying-external": "ct-comp:SubsidisedQualifyingExpenditureOnIn-HouseDirectRDExpenditureOfExternallyProvidedWorkers",
         "rnd-proj1-qualifying-expenditure": "ct-comp:SubsidisedQualifyingExpenditureOnIn-HouseDirectRD",
-	"rnd-qualifying-expenditure": "ct-comp:SubsidisedQualifyingExpenditureOnIn-HouseDirectRD",
+	    "rnd-qualifying-expenditure": "ct-comp:SubsidisedQualifyingExpenditureOnIn-HouseDirectRD",
         "rnd-enhanced-expenditure": "ct-comp:AdjustmentsAdditionalDeductionForQualifyingRDExpenditureSME",
         "creative-enhanced-expenditure": "ct-comp:AdjustmentsCreativeProductionCompanyAdjustment",
         "ct-profit-before-tax-fy1": "ct-comp:FY1AmountOfProfitChargeableAtFirstRate",
@@ -268,7 +268,7 @@
         "ct-profit-before-tax-total": "ct-comp:TotalProfitsChargeableToCorporationTax",
         "ct-trading-profits": "ct-comp:AdjustedTradingProfitOfThisPeriod",
         "ct-trading-losses": "ct-comp:TradingLossesOfThisOrLaterAP",
-        "legal-and-professional": "ct-comp:ManagementExpensesLegalAndProfessional",
+        "legal-and-professional": "dpl:LegalProfessionalCosts",
         "software-name": "ct-comp:NameOfProductionSoftware",
         "software-version": "ct-comp:VersionOfProductionSoftware",
         "ct-management-expenses": "ct-comp:TotalManagementExpenses",
