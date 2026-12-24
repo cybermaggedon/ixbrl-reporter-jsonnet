@@ -236,7 +236,7 @@
         "ct-turnover": "uk-core:TurnoverRevenue",
         "income": "uk-core:TurnoverRevenue",
         "gross-profit": "uk-core:GrossProfitLoss",
-        "gross-profit-round": "uk-core:GrossProfitLoss",
+        "gross-profit-raw": "uk-core:GrossProfitLoss",
         "software-expenses": "dpl:ITComputingCosts",
         "profit-before-tax": "uk-core:ProfitLossBeforeTax",
         "salaries": "uk-core:WagesSalaries",
