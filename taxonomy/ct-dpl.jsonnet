@@ -103,6 +103,7 @@
             "dimension": "uk-geo:CountriesRegionsDimension",
             "map": {
                 "UK": "uk-geo:UnitedKingdom",
+                "non-uk": "uk-geo:RestWorldOutsideUK",
                 "england-and-wales": "uk-geo:EnglandWales"
             }
         },
