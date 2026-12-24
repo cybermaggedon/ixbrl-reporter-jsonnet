@@ -49,7 +49,7 @@
 			    "attributes": {
 				"class": "subtitle"
 			    },
-			    "content": "expand:For the year ended ~[period-end]"
+			    "content": "template:reporting-period"
 			}
 		    ]
 		}
