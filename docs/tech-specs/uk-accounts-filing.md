@@ -38,7 +38,8 @@ Set via the `accounts_type` field:
 
 | Value | Description |
 |-------|-------------|
-| `abridged-accounts` | Abridged (shortened) accounts |
+| `abridged-accounts` | Accounts prepared in abridged form with member consent |
+| `filleted-accounts` | Companies House copy omitting the profit and loss account |
 | `full-accounts` | Full accounts |
 
 ## File Structure
@@ -65,7 +66,7 @@ local elts = {
     "element": "frs102",
     "accounting_standards": "micro-entities",
     "accounts_status": "audit-exempt-no-accountants-report",
-    "accounts_type": "abridged-accounts",
+    "accounts_type": "filleted-accounts",
     "title": "Unaudited Micro-Entity Accounts",
     "accounts_file": "company.gnucash",
     "accounts_kind": "piecash",
