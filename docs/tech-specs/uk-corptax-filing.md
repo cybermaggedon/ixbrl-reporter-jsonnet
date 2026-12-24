@@ -288,7 +288,9 @@ Links to DPL detail items:
 
 ### countries-regions
 
-Geographic segment:
+Use `"UK"` for UK sales and `"non-uk"` for sales outside the UK.
+Omit this dimension for totals and income without a geographic breakdown.
+
 ```jsonnet
 .segment("countries-regions", "UK")
 ```
