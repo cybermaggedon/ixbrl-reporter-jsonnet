@@ -266,7 +266,9 @@ These display detailed computation breakdowns:
 | `ct-profit-before-tax-fy2` | apportion | FY2 profit (apportioned) |
 | `ct-tax-fy1` | factor(-0.19) | FY1 tax at 19% |
 | `ct-tax-fy2` | factor(-0.19) | FY2 tax at 19% |
-| `ct-tax-total` | group | Total corporation tax |
+| `ct-tax-total` | group | Corporation tax before marginal relief |
+| `marginal-rate-relief-for-ring-fence-trades-payable` | line | Marginal relief (defaults to zero) |
+| `tax-payable` | sum | Corporation tax payable after relief |
 
 ## DPL Dimensions (Segments)
 
