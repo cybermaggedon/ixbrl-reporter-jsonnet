@@ -12,7 +12,7 @@
 			obj.element(
 			    c,
 			    "Company information",
-			    "expand:For the year ended ~[period-end]"
+			    "template:reporting-period"
 			),
 			{
                             "tag": "table",
