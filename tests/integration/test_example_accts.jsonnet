@@ -35,6 +35,22 @@ test.suite({
         expect: "12345678"
     },
 
+    testPublicCopyExcludesPrivateMetadata: {
+        local business = config.metadata.business,
+        actual: {
+            tax: std.objectHas(config.metadata, "tax"),
+            vat: std.objectHas(business, "vat-registration"),
+            website: std.objectHas(business, "website"),
+            contact: std.objectFields(business.contact),
+        },
+        expect: {
+            tax: false,
+            vat: false,
+            website: false,
+            contact: ["address", "country", "location", "postcode"],
+        },
+    },
+
     // Test accounting dates are logical
     testAccountingDatesValid: {
         local balance_date = config.metadata.accounting["balance-sheet-date"],
