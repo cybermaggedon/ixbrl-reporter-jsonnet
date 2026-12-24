@@ -22,7 +22,7 @@
 			obj.element(
 			    c,
 			    "Notes to the accounts",
-			    "expand:For the year ended ~[period-end]"
+			    "template:reporting-period"
 			),
 			{
                             "element": $.companyinfonote(c)
