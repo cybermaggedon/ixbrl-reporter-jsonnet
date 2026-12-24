@@ -100,21 +100,25 @@ test.suite({
         expect: true
     },
 
-    testFactsContainPeriodDates: {
-        local mock_context = {},
-        local result = front_page.element(mock_context),
-        local facttable = std.filter(
-            function(elem) std.objectHas(elem, 'kind') && elem.kind == "facttable",
-            result.elements
-        )[0],
-        local period_facts = std.filter(
-            function(fact) std.objectHas(fact, 'id') && (
-                fact.id == "return-period-start" || 
-                fact.id == "return-period-end"
-            ),
-            facttable.facts
-        ),
-        actual: std.length(period_facts) == 2,
-        expect: true
-    }
+    testReturnCoversOnlyPartOfTheAccounts: {
+        local config = {
+            metadata: {
+                accounting: {
+                    "statutory-period": { start: "2025-03-30", end: "2026-03-31" },
+                },
+                tax: { period: { start: "2025-04-06", end: "2025-12-31" } },
+            },
+        },
+        local facts = front_page.element(config).elements[0].facts,
+        actual: {
+            [fact.id]: std.foldl(function(obj, key) obj[key], std.split(fact.key, "."), config)
+            for fact in facts if fact.kind == "config-date"
+        },
+        expect: {
+            "account-period-start": "2025-03-30",
+            "account-period-end": "2026-03-31",
+            "return-period-start": "2025-04-06",
+            "return-period-end": "2025-12-31",
+        },
+     }
 })
