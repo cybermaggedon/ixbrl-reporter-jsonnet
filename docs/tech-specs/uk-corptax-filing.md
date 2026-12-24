@@ -430,7 +430,7 @@ Corporation tax rates can change between HMRC financial years (April-March). The
 
 ```jsonnet
 accts.apportion("ct-profit-before-tax-fy1-raw", "FY1 (raw)")
-    .whole_period("metadata.accounting.periods.0")
+    .whole_period("metadata.tax.period")
     .proportion_period("metadata.tax.fy1")
     .in_year()
 ```
