@@ -214,7 +214,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	"ct-profit-before-tax-fy1-raw",
 	"FY1 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy1")
 	.in_year()
     	.segment("business-type", "company"),
@@ -228,7 +228,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	"ct-profit-before-tax-fy2-raw",
 	"FY2 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy2")
 	.in_year()
     	.segment("business-type", "company"),
