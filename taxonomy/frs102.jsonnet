@@ -383,13 +383,13 @@
         {
             "id": "period-start",
             "kind": "date",
-            "context": "report-date",
+            "context": "end-of-reporting-period",
             "config": "metadata.accounting.periods.0.start"
         },
         {
             "id": "period-end",
             "kind": "date",
-            "context": "report-date",
+            "context": "end-of-reporting-period",
             "config": "metadata.accounting.periods.0.end"
         },
         {
