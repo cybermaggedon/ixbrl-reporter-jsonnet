@@ -468,13 +468,7 @@
 	    "income"
 	],
 
-
-	// CT600 wants turnover as whole pounds.  This is the
-	// un-rounded form.
-
 	"gross-profit-raw": [ "ct-turnover" ],
-
-	"gross-profit-round": "gross-profit-raw",
 
 	"total-costs": [
 	    "salaries",
@@ -490,7 +484,7 @@
 	],
 
 	"profit-before-tax": [
-	    "gross-profit-round",
+	    "gross-profit-raw",
 	    "total-costs"
 	],
 

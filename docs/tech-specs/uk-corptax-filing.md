@@ -241,7 +241,7 @@ These display detailed computation breakdowns:
 |----|------|-------------|
 | `income` | line | Main trading income |
 | `ct-turnover` | group | Total turnover |
-| `gross-profit-round` | round | Gross profit (rounded down) |
+| `gross-profit-raw` | sum | Gross profit including pence |
 | `total-costs` | group | Total expenses |
 | `profit-before-tax` | group | Net profit before tax |
 

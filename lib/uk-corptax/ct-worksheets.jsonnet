@@ -27,7 +27,7 @@
 	"description": "Detailed Profit-and-Loss",
 	"computations": [
 	    "ct-turnover",
-	    "gross-profit-round",
+	    "gross-profit-raw",
 	    "total-costs",
 	    "profit-before-tax",
 	    "tax-due",
