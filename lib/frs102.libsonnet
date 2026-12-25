@@ -15,8 +15,9 @@ base + {
 		    "title": "none",
 		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
-		    "computations": comps($),
-		    "worksheets": ws,
+		    local loans = (import "frs102/director-loans.libsonnet")(c),
+		    "computations": comps($) + loans.computations,
+		    "worksheets": ws + loans.worksheets,
 		},
 
 		with_accounting_standards(val):: self + {

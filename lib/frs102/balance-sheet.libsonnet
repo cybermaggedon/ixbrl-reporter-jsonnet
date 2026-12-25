@@ -43,7 +43,8 @@
                         },
                         {
 			    "worksheet": "balance-sheet"
-                        },
+                        }
+		    ] + (import "director-loans.libsonnet")(c).note + [
                         {
 			    "element": $["balance-sheet-notes-audited-small"]
                         },

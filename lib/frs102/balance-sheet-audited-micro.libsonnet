@@ -29,7 +29,8 @@
 			),
 			{
                             "worksheet": "balance-sheet"
-			},
+			}
+		    ] + (import "director-loans.libsonnet")(c).note + [
 			{
                             "element": {
 				"id": "balance-sheet-notes",

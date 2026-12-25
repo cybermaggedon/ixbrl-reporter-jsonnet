@@ -200,6 +200,34 @@ The `metadata.jsonnet` file contains all company information:
 | `notes` | Standard notes to accounts |
 | `simple-notes` | Simplified notes |
 
+### Advances to directors
+
+To disclose advances, add `loans` to the `directors` section of the metadata
+passed to the accounts builder. Omit it when there is nothing to disclose.
+The note appears below the balance sheet in both full and filleted copies,
+including when the loan was repaid before the end of the period.
+
+```jsonnet
+{
+    directors +: {
+        loans: {
+            advances: { "2020-12-31": 300, "2019-12-31": 200 },
+            repayments: { "2020-12-31": 500, "2019-12-31": 0 },
+            outstanding: { "2020-12-31": 0, "2019-12-31": 200 },
+            terms: "The loan was unsecured, bore interest at 3% and was repayable on demand. " +
+                   "No amounts were written off or waived.",
+        },
+    },
+}
+```
+
+Use gross advances and repayments, not the net movement. For each row supply
+amounts keyed by every displayed period end (including explicit zeros), or
+the ID of an existing computation. For example, `outstanding: "director-loan-receivable"`
+reuses a closing receivable. Do not include amounts the company owes directors.
+The note does not change the balance sheet. Give the actual rates, conditions
+and any write-offs or waivers in `terms`; this text is public.
+
 ### Other Elements
 
 | Element | Description |
