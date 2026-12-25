@@ -9,7 +9,7 @@
 // To add a new computation define it in comps.jsonnet, and declare its
 // inputs in this file.
 
-{
+(import "cash.libsonnet") + {
 
     // Defines the mapping between 'line' computations and GnuCash accounts.
     // The entries here should be GnuCash account names.
@@ -24,12 +24,6 @@
 	shipping: [
 	    "Expenses:VAT Purchases:Import Charges",
 	    "Expenses:VAT Purchases:Shipping Charges"
-	],
-
-	// Add cash-on-hand account to the current account
-	"current-account": [
-	    "Cash",
-	    "Bank Accounts:Current Account"
 	],
 
     },

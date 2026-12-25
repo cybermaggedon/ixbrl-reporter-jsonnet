@@ -1,5 +1,5 @@
 
-local l = import "lib/esef-en.libsonnet";
+local l = (import "lib/esef-en.libsonnet") + { accounts +: import "example-accts/cash.libsonnet" };
 
 local notes = {
     "id": "notes",
