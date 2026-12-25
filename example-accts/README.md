@@ -1,12 +1,14 @@
 # UK Company Accounts Example
 
-This directory contains a complete example configuration for generating UK company accounts using the iXBRL reporter. This example demonstrates how to create an **FRS-105 Unaudited Micro-Entity** annual accounts report suitable for filing with UK Companies House.
+Generate full and filleted copies of the same unaudited FRS 105 accounts.
 
 ## Files Overview
 
 | File | Purpose |
 |------|---------|
-| `example-accts.jsonnet` | **Main configuration file** - Defines the report structure, accounting standards, and report elements |
+| `accounts.libsonnet` | Shared configuration for both copies |
+| `example-accts.jsonnet` | Filleted Companies House copy |
+| `example-accts-full.jsonnet` | Full accounts for members and HMRC |
 | `metadata.jsonnet` | **Company metadata** - Contains all company information, directors, accounting periods, and contact details |
 | `mapping.jsonnet` | **Account mappings** - Maps GnuCash accounts to report line items and defines computation inputs |
 | `comps.jsonnet` | **Custom computations** - Defines additional computations like 'shipping' and 'entertainment' expenses |
@@ -14,23 +16,11 @@ This directory contains a complete example configuration for generating UK compa
 | `logo.jsonnet` | **Company logo** - Base64-encoded PNG image for the title page |
 | `signature.jsonnet` | **Director signature** - Base64-encoded PNG image of director's signature |
 
-## Report Type
+## Report structure
 
-This example generates an **FRS-105 Micro-Entity** report with the following characteristics:
-
-- **Accounting Standard**: FRS-105 (Micro-entities)
-- **Audit Status**: Audit-exempt with no accountants' report
-- **Report Type**: Abridged accounts
-- **Content**: Balance sheet only (P&L and cash flow sections are commented out)
-
-## Key Configuration Elements
-
-### Report Structure
-The main report consists of:
-1. **Title Page** - With company logo
-2. **Company Information Page** - Basic company details
-3. **Balance Sheet** - Unaudited micro-entity format with director signature
-4. **Notes to Accounts** - Custom notes including company info and employee counts
+Both copies share the title, company information, signed balance sheet and
+custom notes. Only the full copy includes the statutory income statement.
+Review custom notes and images before publication: they appear in both copies.
 
 ### Account Mappings
 The example includes custom mappings for:
@@ -49,15 +39,14 @@ The metadata includes realistic example data for:
 
 ## Usage
 
-To generate the iXBRL report:
+From the repository root:
 
 ```bash
-# Generate the JSON configuration
-jsonnet -J . example-accts/example-accts.jsonnet > output.json
-
-# Generate the iXBRL report
-ixbrl-reporter output.json report ixbrl > accounts.html
+make -f Makefile.example-accts
 ```
+
+Use `example-accts.xhtml` for Companies House. Keep `example-accts-full.xhtml`
+private for members and HMRC. The matching JSON files are renderer inputs.
 
 ## Customization
 

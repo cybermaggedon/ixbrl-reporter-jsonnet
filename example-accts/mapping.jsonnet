@@ -41,20 +41,8 @@
     // be an array.
     compound_inputs +: {
 
-	// This changes the 'other-charges' computation so that it includes
-	// entertainment and shipping.
-	"other-charges": [
-	    "accountancy",
-	    "bank-charges",
-	    "office",
-	    "software",
-	    "subscriptions",
-	    "sundries",
-	    "telecoms",
-	    "travel",
-	    "entertainment",
-	    "shipping",
-	]
+	// Keep the standard expense categories, including interest paid.
+	"other-charges" +: ["entertainment", "shipping"],
 
     },
 

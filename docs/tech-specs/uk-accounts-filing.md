@@ -38,14 +38,17 @@ Set via the `accounts_type` field:
 
 | Value | Description |
 |-------|-------------|
-| `abridged-accounts` | Abridged (shortened) accounts |
+| `abridged-accounts` | Accounts prepared in abridged form with member consent |
+| `filleted-accounts` | Companies House copy omitting the profit and loss account |
 | `full-accounts` | Full accounts |
 
 ## File Structure
 
 ```
 example-accts/
-├── example-accts.jsonnet    # Main entry point
+├── accounts.libsonnet       # Shared configuration
+├── example-accts.jsonnet    # Filleted copy
+├── example-accts-full.jsonnet # Full copy
 ├── metadata.jsonnet         # Company information
 ├── mapping.jsonnet          # Account mappings
 ├── comps.jsonnet            # Custom computations
@@ -56,37 +59,19 @@ example-accts/
 
 ## Creating a Micro-Entity Filing
 
-### Step 1: Define the Report Structure
+### Step 1: Define the shared accounts
+
+`lib/frs105.libsonnet` extends the FRS 102 library for unaudited micro-entities.
+Its `unaudited_accounts` builder selects the accounts type and pages together.
+The full income statement groups expenses by statutory category and deducts the
+tax charge posted for the period. Map interest received and paid separately
+from sales and other costs to avoid counting them twice.
+
+In `accounts.libsonnet`:
 
 ```jsonnet
-local l = import "lib/frs102.libsonnet";
-
-local elts = {
-    "element": "frs102",
-    "accounting_standards": "micro-entities",
-    "accounts_status": "audit-exempt-no-accountants-report",
-    "accounts_type": "abridged-accounts",
-    "title": "Unaudited Micro-Entity Accounts",
-    "accounts_file": "company.gnucash",
-    "accounts_kind": "piecash",
-    "elements": [
-        {
-            "element": "composite",
-            "id": "report",
-            "elements": [
-                { "element": "title-page", "logo": "logo" },
-                { "element": "company-info" },
-                { "element": "balance-sheet-unaudited-micro", "signature": "signature" },
-                { "element": "local-notes" }
-            ]
-        }
-    ]
-};
-```
-
-### Step 2: Configure the Accounts Object
-
-```jsonnet
+function(filleted)
+local l = import "lib/frs105.libsonnet";
 local accts = {
     metadata: import "metadata.jsonnet",
 
@@ -99,11 +84,13 @@ local accts = {
         accounts +: import "mapping.jsonnet",
     },
 
-    local comp_updates = (import "comps.jsonnet")($),
-
-    accounts:: $.library.from_element_def(elts, self)
-        .with_metadata(self.metadata)
-        .include_computations(comp_updates),
+    accounts:: self.library.unaudited_accounts(
+        self, filleted,
+        accounts_file="company.gnucash",
+        accounts_kind="piecash",
+        notes="local-notes",
+        computations=(import "comps.jsonnet")(self)
+    ),
 
     resource(x):: {
         "logo": import "logo.jsonnet",
@@ -113,6 +100,15 @@ local accts = {
 
 accts.accounts
 ```
+
+### Step 2: Select a copy
+
+Use `(import "accounts.libsonnet")(filleted=true)` for Companies House and
+`(import "accounts.libsonnet")(filleted=false)` for members and HMRC. Omit
+`notes` to use the standard `simple-notes` page, or `computations` if there
+are no custom lines. A computation with the same ID as a statutory row
+replaces its calculation without changing its position in the statement.
+The example Makefile builds both copies.
 
 ### Step 3: Provide Company Metadata
 
