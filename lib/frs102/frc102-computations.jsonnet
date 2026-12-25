@@ -150,7 +150,11 @@ function(accts)
 	.at_end()
 	.segment("equity", "ordinary-shares"),
 
-    accts.line("corporation-tax-paid", "Corporation tax")
+    accts.line("tax-payable-movement", "Change in corporation tax payable")
+	.in_year()
+	.reverse_sign(),
+
+    accts.sum("corporation-tax-paid", "Corporation tax paid")
 	.in_year()
 	.note("taxation-note"),
 

@@ -796,6 +796,7 @@
 	"net-cash-from-investing-activities": true,
 	"interest-paid": true,
 	"interest-expense": true,
+	"tax": true,
 	"corporation-tax-paid": true,
 	"dividends-paid": true,
 	"trade-and-other-receivables": true
