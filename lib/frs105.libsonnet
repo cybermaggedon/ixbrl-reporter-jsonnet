@@ -79,7 +79,6 @@ frs102 + {
             })
             .include_sign_reverse({
                 "raw-materials-consumables": true,
-                tax: true,
                 // The cash-flow add-back is already positive. It shares the
                 // P&L depreciation concept and must carry the same iXBRL sign.
                 "depreciation-adjustment": false,

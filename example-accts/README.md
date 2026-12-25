@@ -9,6 +9,7 @@ Generate full and filleted copies of the same unaudited FRS 105 accounts.
 | `accounts.libsonnet` | Shared configuration for both copies |
 | `example-accts.jsonnet` | Filleted Companies House copy |
 | `example-accts-full.jsonnet` | Full accounts for members and HMRC |
+| `cash.libsonnet` | Cash-on-hand mapping shared by reports using the sample book |
 | `metadata.jsonnet` | **Company metadata** - Contains all company information, directors, accounting periods, and contact details |
 | `mapping.jsonnet` | **Account mappings** - Maps GnuCash accounts to report line items and defines computation inputs |
 | `comps.jsonnet` | **Custom computations** - Defines additional computations like 'shipping' and 'entertainment' expenses |
@@ -24,6 +25,7 @@ Review custom notes and images before publication: they appear in both copies.
 
 ### Account Mappings
 The example includes custom mappings for:
+- **Cash** includes the separate `Cash` account in the balance sheet, opening cash and closing cash note.
 - **Other income** includes `Income:Misc` as well as interest received.
 - **Staff costs** include directors' fees.
 - **Sundries** include non-VAT expenses and EU reverse VAT purchases.

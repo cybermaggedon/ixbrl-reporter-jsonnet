@@ -67,6 +67,9 @@ The full income statement groups expenses by statutory category and deducts the
 tax charge posted for the period. Map interest received and paid separately
 from sales and other costs to avoid counting them twice.
 
+To try the snippets below, use `example2.gnucash` as `company.gnucash` and
+copy `logo.jsonnet` and `signature.jsonnet` from `example-accts/`.
+
 In `accounts.libsonnet`:
 
 ```jsonnet
@@ -122,10 +125,11 @@ The `metadata.jsonnet` file contains all company information:
         "entity-scheme": "http://www.companieshouse.gov.uk/",
         "company-formation": {
             "country": "england-and-wales",
-            "date": "2020-01-01",
+            "date": "2017-04-05",
             "form": "private-limited-company"
         },
         "directors": ["A Smith", "B Jones"],
+        "industry-sector": "j",
         "sic-codes": ["62020"],
         "contact": {
             "name": "Corporate Enquiries",
@@ -143,25 +147,26 @@ The `metadata.jsonnet` file contains all company information:
         "name": "J Accountant FCA",
         "business": "ABC Accountants",
         "address": "456 Finance Road, London EC1A 1BB",
-        "report-date": "2024-03-01"
+        "report-date": "2021-01-01"
     },
     "directors": {
-        "report-date": "2024-02-15"
+        "report-date": "2021-01-01"
     },
     "accounting": {
         "currency": "GBP",
         "currency-label": "£",
         "decimals": 0,
         "scale": 0,
-        "balance-sheet-date": "2023-12-31",
-        "authorised-date": "2024-02-01",
-        "date": "2024-03-01",
+        "balance-sheet-date": "2020-12-31",
+        "authorised-date": "2021-02-01",
+        "date": "2021-03-01",
         "periods": [
-            { "name": "2023", "start": "2023-01-01", "end": "2023-12-31" },
-            { "name": "2022", "start": "2022-01-01", "end": "2022-12-31" }
+            { "name": "2020", "start": "2020-01-01", "end": "2020-12-31" },
+            { "name": "2019", "start": "2019-01-01", "end": "2019-12-31" }
         ],
         "signed-by": "A Smith",
-        "signing-officer": "director1"
+        "signing-officer": "director1",
+        "directors-report-signing-officer": "director1"
     }
 }
 ```
@@ -268,10 +273,16 @@ Capital and Reserves
 
 | ID | Description | Period |
 |----|-------------|--------|
+| `corporation-tax-paid` | Tax charge adjusted for the change in corporation tax payable | in_year |
 | `net-cash-from-operating-activities` | Operating cash flow | in_year |
 | `net-cash-from-investing-activities` | Investing cash flow | in_year |
 | `net-cash-from-financing-activities` | Financing cash flow | in_year |
 | `cash-at-end-of-year` | Closing cash position | at_end |
+
+Keep corporation tax owed out of `trade-payables`. Map the liability to
+`tax-payable-movement` instead. If the only movements are charges and
+payments, cash paid is the period's charge plus opening tax owed less closing
+tax owed. The income statement and tax note still show the period's charge.
 
 ## Mapping GnuCash Accounts
 
@@ -282,6 +293,10 @@ includes its descendants.
 ```jsonnet
 {
     line_inputs +: {
+        // Only for books with cash on hand outside the Bank Accounts tree.
+        "bank" +: ["Cash"],
+        "cash-at-start-of-year": self.bank,
+        "current-account" +: ["Cash"],
         "misc-income": ["Income:Misc"],
         "salaries-expense" +: ["Expenses:Emoluments:Director's Fees"],
         "sundries" +: [
@@ -380,6 +395,7 @@ Create a custom notes element in `local-notes.libsonnet`:
 ### Text Expansion
 
 Use `expand:` prefix for dynamic text:
+
 - `~[period-end]` - inserts metadata values
 - `~(computation-id)` - inserts computation values
 
@@ -387,15 +403,8 @@ Use `expand:` prefix for dynamic text:
 
 ### Logo and Signature
 
-Provide logo and signature as base64-encoded PNG files:
-
-```jsonnet
-// logo.jsonnet
-{
-    "type": "png/base64",
-    "data": "iVBORw0KGgo..."
-}
-```
+For your own reports replace both images with base64-encoded PNGs in the
+same format as the example.
 
 Reference in element definition:
 ```jsonnet
@@ -421,15 +430,10 @@ make -f Makefile.example-accts
 make -f Makefile.example-accts JSONNET_DATA=../ixbrl-reporter-jsonnet
 ```
 
-This generates:
-1. `example-accts.json` - the report configuration
-2. `example-accts.xhtml` - the iXBRL filing document
+This builds the filleted `example-accts.xhtml` and the full
+`example-accts-full.xhtml`, along with their respective JSON configurations.
 
 ## Filing with Companies House
 
-The generated `.xhtml` file is an iXBRL document that can be:
-1. Validated using the Companies House online validator
-2. Submitted via the Companies House WebFiling service
-3. Submitted via approved filing software
-
-The document includes all required iXBRL tags from the FRS-102 taxonomy.
+Use only `example-accts.xhtml` for Companies House. Keep the full copy
+private for members and HMRC.

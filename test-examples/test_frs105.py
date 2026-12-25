@@ -76,9 +76,30 @@ class ExampleAccounts(unittest.TestCase):
         self.check_profit(years)
 
     def test_cash_flow_matches_closing_cash(self):
-        prior = self.results(self.book)[2019]
-        self.assertAlmostEqual(prior["cash-at-end-of-year"].value, prior["cash"].value, places=2)
-        self.assertAlmostEqual(prior["cash-at-end-of-year"].value, 6073.39, places=2)
+        years = self.results(self.book)
+        for year, expected in [(2019, 6073.39), (2020, 15394.36)]:
+            with self.subTest(year=year):
+                results = years[year]
+                self.assertAlmostEqual(results["cash"].value, expected, places=2)
+                self.assertAlmostEqual(results["cash-at-end-of-year"].value, expected, places=2)
+                self.assertAlmostEqual(results["bank"].value, expected, places=2)
+                self.assertAlmostEqual(
+                    results["net-assets"].value, results["total-capital-and-reserves"].value, places=2
+                )
+
+    def test_tax_paid_is_not_the_tax_charge(self):
+        years = self.results(self.book)
+        # The December 2019 charge was paid in June 2020. The December
+        # 2020 charge remained outstanding, not a change in trade payables.
+        for year, charge, paid, payables in [
+            (2019, 1655.57, 0, 1364.80),
+            (2020, 123.50, 1655.57, 2324.02),
+        ]:
+            with self.subTest(year=year):
+                results = years[year]
+                self.assertAlmostEqual(results["tax"].value, -charge, places=2)
+                self.assertAlmostEqual(results["corporation-tax-paid"].value, -paid, places=2)
+                self.assertAlmostEqual(results["trade-payables"].value, payables, places=2)
 
 
 if __name__ == "__main__":
