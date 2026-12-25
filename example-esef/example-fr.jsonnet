@@ -6,7 +6,7 @@
 // This version uses French language labels and formatting
 
 // Import the ESEF French language library
-local l = import "lib/esef-fr.libsonnet";
+local l = (import "lib/esef-fr.libsonnet") + { accounts +: import "example-accts/cash.libsonnet" };
 
 local notes = {
     "id": "notes",

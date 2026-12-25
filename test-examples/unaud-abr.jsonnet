@@ -1,5 +1,5 @@
 
-local l = import "lib/frs102.libsonnet";
+local l = (import "lib/frs102.libsonnet") + { accounts +: import "example-accts/cash.libsonnet" };
 
 local elts = {
     "element": "frs102",
