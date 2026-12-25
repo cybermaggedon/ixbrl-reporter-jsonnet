@@ -15,6 +15,13 @@
     // The entries here should be GnuCash account names.
     line_inputs +: {
 
+	"misc-income": ["Income:Misc"],
+	"salaries-expense" +: ["Expenses:Emoluments:Director's Fees"],
+	sundries +: [
+	    "Expenses:Other non-VAT expenses",
+	    "Expenses:VAT Purchases:EU Reverse VAT",
+	],
+
 	// Add the input to the 'entertainment' computation
 	entertainment: [
 	    "Expenses:Entertainment",
@@ -40,6 +47,8 @@
     // whereas factor/round take a single computation name, which should not
     // be an array.
     compound_inputs +: {
+
+	"other-operating-income" +: ["misc-income"],
 
 	// Keep the standard expense categories, including interest paid.
 	"other-charges" +: ["entertainment", "shipping"],

@@ -24,10 +24,13 @@ Review custom notes and images before publication: they appear in both copies.
 
 ### Account Mappings
 The example includes custom mappings for:
-- **Entertainment expenses** → `Expenses:Entertainment`
-- **Shipping charges** → `Expenses:VAT Purchases:Import Charges` and `Expenses:VAT Purchases:Shipping Charges`
+- **Other income** includes `Income:Misc` as well as interest received.
+- **Staff costs** include directors' fees.
+- **Sundries** include non-VAT expenses and EU reverse VAT purchases.
+- **Other charges** add entertainment, import and shipping charges to the inherited costs, including interest paid.
 
-These are then included in the "other-charges" computation.
+Run `python3 test-examples/test_frs105.py` from the repository root to
+reconcile the example income statement and cash flows to the sample book.
 
 ### Company Information
 The metadata includes realistic example data for:

@@ -259,8 +259,10 @@ Capital and Reserves
 | `turnover` | Revenue/turnover | in_year |
 | `gross-profit` | Gross profit | in_year |
 | `staff-costs` | Total staff costs | in_year |
-| `other-charges` | Other operating expenses | in_year |
-| `profit` | Profit or loss | in_year |
+| `other-charges` | Other expenses, including interest paid | in_year |
+| `operating-profit` | Profit before interest and tax, used for cash flows | in_year |
+| `profit-before-tax` | Profit including interest, before corporation tax | in_year |
+| `profit` | Profit or loss after the period's tax charge | in_year |
 
 ### Cash Flow Computations
 
@@ -273,33 +275,29 @@ Capital and Reserves
 
 ## Mapping GnuCash Accounts
 
-The `mapping.jsonnet` file connects GnuCash accounts to computations:
+Extend the inherited lists with `+:` so the example retains interest received
+and paid. Map each income and expense account once. A parent account already
+includes its descendants.
 
 ```jsonnet
 {
     line_inputs +: {
-        // Map custom expense accounts
+        "misc-income": ["Income:Misc"],
+        "salaries-expense" +: ["Expenses:Emoluments:Director's Fees"],
+        "sundries" +: [
+            "Expenses:Other non-VAT expenses",
+            "Expenses:VAT Purchases:EU Reverse VAT"
+        ],
         "entertainment": ["Expenses:Entertainment"],
         "shipping": [
             "Expenses:VAT Purchases:Import Charges",
-            "Expenses:VAT Purchases:Shipping"
+            "Expenses:VAT Purchases:Shipping Charges"
         ]
     },
 
     compound_inputs +: {
-        // Add custom items to other-charges
-        "other-charges": [
-            "accountancy",
-            "bank-charges",
-            "office",
-            "software",
-            "subscriptions",
-            "sundries",
-            "telecoms",
-            "travel",
-            "entertainment",
-            "shipping"
-        ]
+        "other-operating-income" +: ["misc-income"],
+        "other-charges" +: ["entertainment", "shipping"]
     }
 }
 ```
@@ -323,6 +321,7 @@ Define custom computations in `comps.jsonnet`:
 
 ```jsonnet
 function(accts) [
+    accts.library.line("misc-income", "Miscellaneous income").in_year(),
     accts.library.line("entertainment", "Entertainment").in_year(),
     accts.library.line("shipping", "Shipping").in_year()
 ]
