@@ -3,7 +3,7 @@ function(accts)
 
     accts.library.line(
 	"depreciation",
-	"Depreciaton"
+	"Depreciation"
     )
 	.in_year()
         .segment("expense-type", "administrative-expenses"),
