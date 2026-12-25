@@ -1,4 +1,12 @@
 {
+    local previousCell(class, value) = {
+	ifdef: "metadata.accounting.periods.1",
+	content: {
+	    ifdef: "metadata.business.average-employees.1",
+	    content: { tag: "td", attributes: { class: class }, content: value },
+	},
+    },
+
     element(c):: {
 	kind: "html",
 	root: {
@@ -38,16 +46,7 @@
                                     },
                                     "content": "expand:~[metadata.accounting.periods.0.name]"
 				},
-				{
-                                    "ifdef": "metadata.business.average-employees.1",
-                                    "content": {
-					"tag": "td",
-					"attributes": {
-                                            "class": "column header"
-					},
-					"content": "expand:~[metadata.accounting.periods.1.name]"
-                                    }
-				}
+				previousCell("column header", "expand:~[metadata.accounting.periods.1.name]")
                             ]
 			},
 			{
@@ -67,16 +66,7 @@
                                     },
                                     "content": "expand:~[average-employees-this]"
 				},
-				{
-                                    "ifdef": "metadata.business.average-employees.1",
-                                    "content": {
-					"tag": "td",
-					"attributes": {
-                                            "class": "data value"
-					},
-					"content": "expand:~[average-employees-previous]"
-                                    }
-				}
+				previousCell("data value", "expand:~[average-employees-previous]")
                             ]
 			}
                     ]

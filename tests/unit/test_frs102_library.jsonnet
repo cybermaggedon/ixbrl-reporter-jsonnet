@@ -2,7 +2,38 @@
 local test = import "jsonnetunit/test.libsonnet";
 local frs102 = import "lib/frs102.libsonnet";
 
+local employeeFacts(report) =
+    local tx = report.taxonomy;
+    {
+        periods: [ctx.period for ctx in tx.contexts if std.objectHas(ctx, "period")],
+        employees: [m.context for m in tx.metadata if std.startsWith(m.id, "average-employees-")],
+        hidden: [id for id in tx["document-metadata"] if std.startsWith(id, "average-employees-")],
+    };
+
 test.suite({
+    testFirstAccountsOmitComparatives: {
+        local metadata = import "test-examples/metadata.jsonnet",
+        local first = metadata + { accounting +: { periods: super.periods[:1] } },
+        local config = frs102.components.frs102({ metadata: metadata }).with_metadata(first),
+        actual: employeeFacts(config.report),
+        expect: {
+            periods: ["metadata.accounting.periods.0"],
+            employees: ["report-period"],
+            hidden: ["average-employees-this"],
+        },
+    },
+
+    testComparativeAccountsKeepBothPeriods: {
+        local metadata = import "test-examples/metadata.jsonnet",
+        local config = frs102.components.frs102({}).with_metadata(metadata),
+        actual: employeeFacts(config.report),
+        expect: {
+            periods: ["metadata.accounting.periods.0", "metadata.accounting.periods.1"],
+            employees: ["report-period", "previous-period"],
+            hidden: ["average-employees-this", "average-employees-previous"],
+        },
+    },
+
     testFrs102LibraryLoads: {
         actual: std.type(frs102),
         expect: "object"

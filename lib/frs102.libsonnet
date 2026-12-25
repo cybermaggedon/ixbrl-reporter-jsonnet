@@ -36,7 +36,22 @@ base + {
 		}
 
 	    } +
-	    $.taxonomy("frs102"),
+	    $.taxonomy("frs102") + {
+		// Use the final metadata, including any supplied by with_metadata.
+		// Report-only templates do not yet know their reporting periods.
+		local meta = std.get(self, "metadata", std.get(c, "metadata", {})),
+		local periods = std.get(std.get(meta, "accounting", {}), "periods", []),
+		report +: {
+		    taxonomy +: if std.length(periods) == 1 then {
+			local prior = [m.id for m in super.metadata if m.context == "previous-period"],
+			contexts: [ctx for ctx in super.contexts if ctx.id != "previous-period"],
+			metadata: [m for m in super.metadata if m.context != "previous-period"],
+			"document-metadata": [
+			    id for id in super["document-metadata"] if !std.member(prior, id)
+			],
+		    } else {},
+		},
+	    },
 
 	"title-page"(c)::
 	    local obj = import "frs102/title-page.libsonnet";

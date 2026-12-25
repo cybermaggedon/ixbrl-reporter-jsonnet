@@ -170,6 +170,11 @@ The `metadata.jsonnet` file contains all company information:
 }
 ```
 
+For first accounts, supply just the current period in `accounting.periods`
+and one count in `business.average-employees`. The accounts report omits
+the previous-period context and employee comparative automatically. For
+later accounts, supply both periods and counts, most recent first.
+
 ## Available Report Elements
 
 ### Page Elements
