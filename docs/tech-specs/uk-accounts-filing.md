@@ -38,14 +38,17 @@ Set via the `accounts_type` field:
 
 | Value | Description |
 |-------|-------------|
-| `abridged-accounts` | Abridged (shortened) accounts |
+| `abridged-accounts` | Accounts prepared in abridged form with member consent |
+| `filleted-accounts` | Companies House copy omitting the profit and loss account |
 | `full-accounts` | Full accounts |
 
 ## File Structure
 
 ```
 example-accts/
-├── example-accts.jsonnet    # Main entry point
+├── accounts.libsonnet       # Shared configuration
+├── example-accts.jsonnet    # Filleted copy
+├── example-accts-full.jsonnet # Full copy
 ├── metadata.jsonnet         # Company information
 ├── mapping.jsonnet          # Account mappings
 ├── comps.jsonnet            # Custom computations
@@ -56,37 +59,22 @@ example-accts/
 
 ## Creating a Micro-Entity Filing
 
-### Step 1: Define the Report Structure
+### Step 1: Define the shared accounts
+
+`lib/frs105.libsonnet` extends the FRS 102 library for unaudited micro-entities.
+Its `unaudited_accounts` builder selects the accounts type and pages together.
+The full income statement groups expenses by statutory category and deducts the
+tax charge posted for the period. Map interest received and paid separately
+from sales and other costs to avoid counting them twice.
+
+To try the snippets below, use `example2.gnucash` as `company.gnucash` and
+copy `logo.jsonnet` and `signature.jsonnet` from `example-accts/`.
+
+In `accounts.libsonnet`:
 
 ```jsonnet
-local l = import "lib/frs102.libsonnet";
-
-local elts = {
-    "element": "frs102",
-    "accounting_standards": "micro-entities",
-    "accounts_status": "audit-exempt-no-accountants-report",
-    "accounts_type": "abridged-accounts",
-    "title": "Unaudited Micro-Entity Accounts",
-    "accounts_file": "company.gnucash",
-    "accounts_kind": "piecash",
-    "elements": [
-        {
-            "element": "composite",
-            "id": "report",
-            "elements": [
-                { "element": "title-page", "logo": "logo" },
-                { "element": "company-info" },
-                { "element": "balance-sheet-unaudited-micro", "signature": "signature" },
-                { "element": "local-notes" }
-            ]
-        }
-    ]
-};
-```
-
-### Step 2: Configure the Accounts Object
-
-```jsonnet
+function(filleted)
+local l = import "lib/frs105.libsonnet";
 local accts = {
     metadata: import "metadata.jsonnet",
 
@@ -99,11 +87,13 @@ local accts = {
         accounts +: import "mapping.jsonnet",
     },
 
-    local comp_updates = (import "comps.jsonnet")($),
-
-    accounts:: $.library.from_element_def(elts, self)
-        .with_metadata(self.metadata)
-        .include_computations(comp_updates),
+    accounts:: self.library.unaudited_accounts(
+        self, filleted,
+        accounts_file="company.gnucash",
+        accounts_kind="piecash",
+        notes="local-notes",
+        computations=(import "comps.jsonnet")(self)
+    ),
 
     resource(x):: {
         "logo": import "logo.jsonnet",
@@ -113,6 +103,15 @@ local accts = {
 
 accts.accounts
 ```
+
+### Step 2: Select a copy
+
+Use `(import "accounts.libsonnet")(filleted=true)` for Companies House and
+`(import "accounts.libsonnet")(filleted=false)` for members and HMRC. Omit
+`notes` to use the standard `simple-notes` page, or `computations` if there
+are no custom lines. A computation with the same ID as a statutory row
+replaces its calculation without changing its position in the statement.
+The example Makefile builds both copies.
 
 ### Step 3: Provide Company Metadata
 
@@ -126,10 +125,11 @@ The `metadata.jsonnet` file contains all company information:
         "entity-scheme": "http://www.companieshouse.gov.uk/",
         "company-formation": {
             "country": "england-and-wales",
-            "date": "2020-01-01",
+            "date": "2017-04-05",
             "form": "private-limited-company"
         },
         "directors": ["A Smith", "B Jones"],
+        "industry-sector": "j",
         "sic-codes": ["62020"],
         "contact": {
             "name": "Corporate Enquiries",
@@ -147,25 +147,26 @@ The `metadata.jsonnet` file contains all company information:
         "name": "J Accountant FCA",
         "business": "ABC Accountants",
         "address": "456 Finance Road, London EC1A 1BB",
-        "report-date": "2024-03-01"
+        "report-date": "2021-01-01"
     },
     "directors": {
-        "report-date": "2024-02-15"
+        "report-date": "2021-01-01"
     },
     "accounting": {
         "currency": "GBP",
         "currency-label": "£",
         "decimals": 0,
         "scale": 0,
-        "balance-sheet-date": "2023-12-31",
-        "authorised-date": "2024-02-01",
-        "date": "2024-03-01",
+        "balance-sheet-date": "2020-12-31",
+        "authorised-date": "2021-02-01",
+        "date": "2021-03-01",
         "periods": [
-            { "name": "2023", "start": "2023-01-01", "end": "2023-12-31" },
-            { "name": "2022", "start": "2022-01-01", "end": "2022-12-31" }
+            { "name": "2020", "start": "2020-01-01", "end": "2020-12-31" },
+            { "name": "2019", "start": "2019-01-01", "end": "2019-12-31" }
         ],
         "signed-by": "A Smith",
-        "signing-officer": "director1"
+        "signing-officer": "director1",
+        "directors-report-signing-officer": "director1"
     }
 }
 ```
@@ -263,47 +264,55 @@ Capital and Reserves
 | `turnover` | Revenue/turnover | in_year |
 | `gross-profit` | Gross profit | in_year |
 | `staff-costs` | Total staff costs | in_year |
-| `other-charges` | Other operating expenses | in_year |
-| `profit` | Profit or loss | in_year |
+| `other-charges` | Other expenses, including interest paid | in_year |
+| `operating-profit` | Profit before interest and tax, used for cash flows | in_year |
+| `profit-before-tax` | Profit including interest, before corporation tax | in_year |
+| `profit` | Profit or loss after the period's tax charge | in_year |
 
 ### Cash Flow Computations
 
 | ID | Description | Period |
 |----|-------------|--------|
+| `corporation-tax-paid` | Tax charge adjusted for the change in corporation tax payable | in_year |
 | `net-cash-from-operating-activities` | Operating cash flow | in_year |
 | `net-cash-from-investing-activities` | Investing cash flow | in_year |
 | `net-cash-from-financing-activities` | Financing cash flow | in_year |
 | `cash-at-end-of-year` | Closing cash position | at_end |
 
+Keep corporation tax owed out of `trade-payables`. Map the liability to
+`tax-payable-movement` instead. If the only movements are charges and
+payments, cash paid is the period's charge plus opening tax owed less closing
+tax owed. The income statement and tax note still show the period's charge.
+
 ## Mapping GnuCash Accounts
 
-The `mapping.jsonnet` file connects GnuCash accounts to computations:
+Extend the inherited lists with `+:` so the example retains interest received
+and paid. Map each income and expense account once. A parent account already
+includes its descendants.
 
 ```jsonnet
 {
     line_inputs +: {
-        // Map custom expense accounts
+        // Only for books with cash on hand outside the Bank Accounts tree.
+        "bank" +: ["Cash"],
+        "cash-at-start-of-year": self.bank,
+        "current-account" +: ["Cash"],
+        "misc-income": ["Income:Misc"],
+        "salaries-expense" +: ["Expenses:Emoluments:Director's Fees"],
+        "sundries" +: [
+            "Expenses:Other non-VAT expenses",
+            "Expenses:VAT Purchases:EU Reverse VAT"
+        ],
         "entertainment": ["Expenses:Entertainment"],
         "shipping": [
             "Expenses:VAT Purchases:Import Charges",
-            "Expenses:VAT Purchases:Shipping"
+            "Expenses:VAT Purchases:Shipping Charges"
         ]
     },
 
     compound_inputs +: {
-        // Add custom items to other-charges
-        "other-charges": [
-            "accountancy",
-            "bank-charges",
-            "office",
-            "software",
-            "subscriptions",
-            "sundries",
-            "telecoms",
-            "travel",
-            "entertainment",
-            "shipping"
-        ]
+        "other-operating-income" +: ["misc-income"],
+        "other-charges" +: ["entertainment", "shipping"]
     }
 }
 ```
@@ -327,6 +336,7 @@ Define custom computations in `comps.jsonnet`:
 
 ```jsonnet
 function(accts) [
+    accts.library.line("misc-income", "Miscellaneous income").in_year(),
     accts.library.line("entertainment", "Entertainment").in_year(),
     accts.library.line("shipping", "Shipping").in_year()
 ]
@@ -385,6 +395,7 @@ Create a custom notes element in `local-notes.libsonnet`:
 ### Text Expansion
 
 Use `expand:` prefix for dynamic text:
+
 - `~[period-end]` - inserts metadata values
 - `~(computation-id)` - inserts computation values
 
@@ -392,15 +403,8 @@ Use `expand:` prefix for dynamic text:
 
 ### Logo and Signature
 
-Provide logo and signature as base64-encoded PNG files:
-
-```jsonnet
-// logo.jsonnet
-{
-    "type": "png/base64",
-    "data": "iVBORw0KGgo..."
-}
-```
+For your own reports replace both images with base64-encoded PNGs in the
+same format as the example.
 
 Reference in element definition:
 ```jsonnet
@@ -426,15 +430,10 @@ make -f Makefile.example-accts
 make -f Makefile.example-accts JSONNET_DATA=../ixbrl-reporter-jsonnet
 ```
 
-This generates:
-1. `example-accts.json` - the report configuration
-2. `example-accts.xhtml` - the iXBRL filing document
+This builds the filleted `example-accts.xhtml` and the full
+`example-accts-full.xhtml`, along with their respective JSON configurations.
 
 ## Filing with Companies House
 
-The generated `.xhtml` file is an iXBRL document that can be:
-1. Validated using the Companies House online validator
-2. Submitted via the Companies House WebFiling service
-3. Submitted via approved filing software
-
-The document includes all required iXBRL tags from the FRS-102 taxonomy.
+Use only `example-accts.xhtml` for Companies House. Keep the full copy
+private for members and HMRC.

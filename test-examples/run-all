@@ -43,3 +43,4 @@ do
     fi
 done
 
+python3 test-examples/test_frs105.py

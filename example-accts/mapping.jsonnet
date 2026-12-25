@@ -15,6 +15,13 @@
     // The entries here should be GnuCash account names.
     line_inputs +: {
 
+	"misc-income": ["Income:Misc"],
+	"salaries-expense" +: ["Expenses:Emoluments:Director's Fees"],
+	sundries +: [
+	    "Expenses:Other non-VAT expenses",
+	    "Expenses:VAT Purchases:EU Reverse VAT",
+	],
+
 	// Add the input to the 'entertainment' computation
 	entertainment: [
 	    "Expenses:Entertainment",
@@ -41,20 +48,10 @@
     // be an array.
     compound_inputs +: {
 
-	// This changes the 'other-charges' computation so that it includes
-	// entertainment and shipping.
-	"other-charges": [
-	    "accountancy",
-	    "bank-charges",
-	    "office",
-	    "software",
-	    "subscriptions",
-	    "sundries",
-	    "telecoms",
-	    "travel",
-	    "entertainment",
-	    "shipping",
-	]
+	"other-operating-income" +: ["misc-income"],
+
+	// Keep the standard expense categories, including interest paid.
+	"other-charges" +: ["entertainment", "shipping"],
 
     },
 

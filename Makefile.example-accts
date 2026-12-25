@@ -1,5 +1,5 @@
 #
-# This makefile is for a single target and builds it everytime
+# Build the public and full copies from a single reporting configuration.
 #
 
 #
@@ -22,14 +22,14 @@ TEMPLATE=example-accts
 #default the JSONNET library to being at this path
 JSONNET_DATA ?= .
 
-all: ${TEMPLATE}.xhtml
+all: ${TEMPLATE}.xhtml ${TEMPLATE}-full.xhtml
 
 FORCE:
 
 %.xhtml: %.json FORCE
 	ixbrl-reporter $< report ixbrl > $@
 
-${TEMPLATE}.json: ${TEMPLATE}/${TEMPLATE}.jsonnet FORCE
+${TEMPLATE}.json ${TEMPLATE}-full.json: %.json: ${TEMPLATE}/%.jsonnet FORCE
 	jsonnet $< -J ${JSONNET_DATA} -o $@
 
 
