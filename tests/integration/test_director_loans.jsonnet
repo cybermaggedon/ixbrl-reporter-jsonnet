@@ -36,8 +36,22 @@ local original = config(micro, withLoans);
 local customised = original.with_metadata(withLoans)
     .include_computations([lib.line("fees", "Fees").in_year() + { accounts: ["Income:Fees"] }])
     .replace_worksheet("profit-and-loss", { id: "profit-and-loss", computations: ["fees"] });
+local siblings =
+    local plain = config(micro, metadata);
+    plain.with_elements([
+        lib.components.composite({}).with_id("report").with_elements(["//ref report.elements.1"]),
+        plain.report.elements[0].elements[0],
+    ]);
 
 test.suite({
+    testSiblingReferenceWithoutLoans: {
+        actual: siblings.report.elements[0].elements,
+        expect: ["//ref report.elements.1"],
+    },
+    testSiblingBalanceSheetUsesFinalLoanMetadata: {
+        actual: body(siblings.with_metadata(withLoans).report),
+        expect: body(original.report),
+    },
     testWholePageListsCanBeDeferred: {
         local plain = config(micro, metadata),
         local refs = ["//ref pages", "//import test/pages.yaml"],

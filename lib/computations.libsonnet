@@ -25,9 +25,9 @@
 	    for comp in comps
 	],
 
-    is_met:: function(inputs, base)
-       local known(id) = if std.isArray(base) then std.member(base, id) else std.objectHas(base, id);
-       std.length([id for id in inputs if !known(id)]) == 0,
+    is_met:: function(a, b)
+       local known(id) = if std.isArray(b) then std.member(b, id) else std.objectHas(b, id);
+       std.length([id for id in a if !known(id)]) == 0,
 
     met:: function(comps, base)
        [
