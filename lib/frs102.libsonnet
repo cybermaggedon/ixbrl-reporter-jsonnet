@@ -8,25 +8,11 @@ base + {
 	frs102(c)::
 	    $.config() +
 	    {
-		// A later with_metadata() replaces the construction context, including
-		// when the replacement has no loans. Bind all three outputs together.
-		local config = self,
-		directorLoans:: (import "frs102/director-loans.libsonnet")(
+		// Build the note once from the final metadata. Balance-sheet pages
+		// refer to it by name, even if they were built before with_metadata().
+		local loans = (import "frs102/director-loans.libsonnet").disclosure(
 		    if std.objectHasAll(self, "metadata") then self else c
 		),
-
-		hadDirectorLoans:: false,
-		with_elements(e):: self + {
-		    // Resolve sibling references after all page edits, without
-		    // re-entering this binding pass through report.elements.
-		    local source = self + { report +: { bindDirectorLoans:: false } },
-		    report +: {
-			bindDirectorLoans:: true,
-			elements: if self.bindDirectorLoans
-			          then (import "frs102/bind-director-loans.libsonnet")(source, e)
-			          else e,
-		    },
-		},
 
 		report +: {
 		    "accounting-standards": "none",
@@ -35,8 +21,9 @@ base + {
 		    "title": "none",
 		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
-		    "computations": comps($) + config.directorLoans.computations,
-		    "worksheets": ws + config.directorLoans.worksheets,
+		    "computations": comps($) + loans.computations,
+		    "worksheets": ws + loans.worksheets,
+		    "director-loan-note": loans.content,
 		},
 
 		with_accounting_standards(val):: self + {
@@ -55,15 +42,6 @@ base + {
 		    report +: { "title": val }
 		}
 
-	    } +
-	    {
-		// Opaque imported pages are unsafe on removal as well as on addition.
-		// Remember only whether a disclosure existed, not its previous terms.
-		with_metadata(m)::
-		    local previous = self;
-		    super.with_metadata(m) + {
-			hadDirectorLoans:: previous.hadDirectorLoans || previous.directorLoans.note != [],
-		    },
 	    } +
 	    $.taxonomy("frs102"),
 

@@ -26,41 +26,45 @@
 
 	with_elements(e):: self + { report +: { elements: e } },
 
-	// Resolve the inherited lists on the final report: metadata-dependent
-	// computations and worksheets can change after these builder calls.
 	include_computations(updates)::
             local clib = import "lib/computations.libsonnet";
+	    local comps = clib.update(
+                self.report.computations,
+                updates
+	    );
 	    self + {
 		report +: {
-		    // Later updates must not change the order an intervening edit
-		    // sees. Only unresolved dependencies can wait for another batch.
-		    local batch = if "computationBatch" in super then super.computationBatch + 1 else 1,
-		    computationBatch:: batch,
-		    computations: clib.update(super.computations, updates, strict=batch == self.computationBatch)
+		    computations: comps
 		}
 	    },
 
 	delete_worksheet(id)::
 	    local modify = import "lib/modify.libsonnet";
+	    local ws = modify(self.report.worksheets)
+	        .delete(id);
 	    self + {
 		report +: {
-		    worksheets: modify(super.worksheets).delete(id).val
+		    worksheets: ws
 		}
 	    },
 
 	replace_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
+	    local ws = modify(self.report.worksheets)
+	        .replace(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: modify(super.worksheets).replace(id, val).val
+		    worksheets: ws
 		}
 	    },
 
 	insert_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
+	    local ws = modify(self.report.worksheets)
+	        .insert_after(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: modify(super.worksheets).insert_after(id, val).val
+		    worksheets: ws
 		}
 	    },
 

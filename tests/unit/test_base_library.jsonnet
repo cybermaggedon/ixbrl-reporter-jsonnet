@@ -3,60 +3,6 @@ local test = import "jsonnetunit/test.libsonnet";
 local base = import "lib/base.libsonnet";
 
 test.suite({
-    testLaterUpdatesPreservePositionalEdits: {
-        local config = base.config() + { report +: { computations: [
-            { id: "assets", input: "loan" },
-            { id: "loan", value: 100 },
-        ] } },
-        local first = config.include_computations([]),
-        local index = std.find("loan", [row.id for row in first.report.computations])[0],
-        local corrected = first + { report +: {
-            computations: std.makeArray(std.length(super.computations), function(i)
-                super.computations[i] + (if i == index then { value: 200 } else {})),
-        } },
-        local loan(updates) =
-            [r.value for r in corrected.include_computations(updates).report.computations if r.id == "loan"][0],
-        actual: [loan([]), loan([{ id: "fee", value: 12 }])],
-        expect: [200, 200],
-    },
-
-    testOnlyBlockedRowsWaitForALaterUpdate: {
-        local config = base.config() + { report +: { computations: [
-            { id: "assets", input: "loan" },
-            { id: "blocked", input: "later" },
-            { id: "loan", value: 100 },
-        ] } },
-        local first = config.include_computations([]),
-        local corrected = first + { report +: {
-            computations: [super.computations[0] + { value: 200 }] + super.computations[1:],
-        } },
-        local final = corrected.include_computations([{ id: "later" }]),
-        actual: [row.value for row in final.report.computations if row.id == "loan"],
-        expect: [200],
-    },
-
-    testEditsBetweenUpdatesStayInTheDependencyGraph: {
-        local start = base.config() + { report +: { computations: [{ id: "old" }] } },
-        local first = start.include_computations([{ id: "total", input: "missing" }]),
-        local corrected = first + {
-            report +: {
-                computations: [row + { input: "corrected" } for row in super.computations if row.id == "total"],
-            },
-        },
-        local final = corrected.include_computations([{ id: "corrected" }]),
-        actual: final.report.computations,
-        expect: [{ id: "corrected" }, { id: "total", input: "corrected" }],
-    },
-
-    testChainedUpdatesUseTheFinalDefinition: {
-        local config = base.config() + { report +: { computations: [{ id: "original" }] } },
-        local result = config
-            .include_computations([{ id: "result", input: "superseded" }])
-            .include_computations([{ id: "result", input: "original" }]),
-        actual: result.report.computations,
-        expect: [{ id: "original" }, { id: "result", input: "original" }],
-    },
-
     testBaseLibraryLoads: {
         actual: std.type(base),
         expect: "object"

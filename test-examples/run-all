@@ -11,6 +11,8 @@ output=test-examples/output
 
 mkdir -p ${output}
 
+python3 test-examples/test_director_loans.py || exit 1
+
 cfgs="unaud-micro.jsonnet unaud-micro-rev.jsonnet aud-micro.jsonnet
     aud-micro-rev.jsonnet aud-small.jsonnet aud-small-rev.jsonnet 
     unaud-abr.jsonnet unaud-abr-rev.jsonnet unaud-full.jsonnet

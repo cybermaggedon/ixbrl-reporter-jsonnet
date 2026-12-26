@@ -88,7 +88,7 @@ test.suite({
     testIsMetFunctionSatisfied: {
         local required = ["comp1", "comp2"],
         local available = ["comp1", "comp2", "comp3"],
-        local result = computations.is_met(a=required, b=available),
+        local result = computations.is_met(required, available),
         actual: result == true,
         expect: true
     },

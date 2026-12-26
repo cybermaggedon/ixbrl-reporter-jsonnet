@@ -130,7 +130,6 @@ The `metadata.jsonnet` file contains all company information:
             "form": "private-limited-company"
         },
         "directors": ["A Smith", "B Jones"],
-        "industry-sector": "j",
         "sic-codes": ["62020"],
         "contact": {
             "name": "Corporate Enquiries",
@@ -166,8 +165,7 @@ The `metadata.jsonnet` file contains all company information:
             { "name": "2022", "start": "2022-01-01", "end": "2022-12-31" }
         ],
         "signed-by": "A Smith",
-        "signing-officer": "director1",
-        "directors-report-signing-officer": "director1"
+        "signing-officer": "director1"
     }
 }
 ```
@@ -204,12 +202,9 @@ The `metadata.jsonnet` file contains all company information:
 
 ### Advances to directors
 
-Save this example as `loans.jsonnet` and use
-`(import "metadata.jsonnet") + (import "loans.jsonnet")` for the accounts
-metadata. Supply the loans as Jsonnet data: the builder cannot inspect a
-`//import` string that the renderer will load later. Omit `loans` when
-there is nothing to disclose. A loan repaid during the year still requires
-a note, even when the closing balance is zero.
+Supply `directors.loans` in the final Jsonnet metadata. Omit it if there
+is nothing to disclose. A loan repaid during the year still requires a note.
+Save this example as `loans.jsonnet`:
 
 ```jsonnet
 {
@@ -227,6 +222,14 @@ a note, even when the closing balance is zero.
 }
 ```
 
+To try it with the bundled accounts, run from the repository root:
+
+```sh
+jsonnet -J . -e 'local base = import "test-examples/unaud-micro.jsonnet";
+  base.with_metadata(base.metadata + (import "loans.jsonnet"))' > loans.json
+ixbrl-reporter loans.json report ixbrl > loans.xhtml
+```
+
 Use gross advances and repayments, not the net movement. For each row supply
 amounts keyed by every displayed period end (including explicit zeros), or
 the ID of an existing computation. For example, `outstanding: "director-loan-receivable"`
@@ -234,17 +237,12 @@ reuses a closing receivable. Do not include amounts the company owes directors.
 The note does not change the balance sheet. Give the actual rates, conditions
 and any write-offs or waivers in `terms`; this text is public.
 
-Keep the balance sheet in Jsonnet when adding, updating or removing a loan.
-Use a local `//ref` or the balance sheet's element ID in a composite.
-Plain IDs such as `"balance-sheet-page"` select the first matching entry
-in the final `report.elements` list, after resolving `//ref` IDs and kinds.
-Negative indexes count from the end: `//ref report.elements.-1` selects
-the last page, including any pages appended later.
-
-The builder cannot safely revise an external `//import` or a reference
-supplied only at render time. If there is no local balance sheet to update, generation
-stops instead of risking an incorrect disclosure. Other pages, such as the
-directors' report, can still be loaded separately.
+The standard balance sheets include the note before approval. For a custom
+balance sheet, place `(import "lib/frs102/director-loans.libsonnet").slot`
+after `{ worksheet: "balance-sheet" }` in the HTML content. The renderer
+resolves that slot from the final report. Regenerate older saved pages to
+include it. Supply loan data in Jsonnet, not through a renderer-only metadata
+import. Check the rendered amounts and terms before filing either copy.
 
 For **first-year accounts**, keep only the current period in
 `accounting.periods` and one entry in `business.average-employees`.
