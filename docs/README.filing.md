@@ -363,16 +363,19 @@ Interest is then included once in company income (box 170).
 The helper adds box 170 to the `report` entry point, not to named sections
 referenced by it. You can replace the layout with `.with_elements()` before
 or after enabling interest. The entry list and individual entries may be
-local `//ref` references, as can the profits fact list and tax period.
+local `//ref` references, as can the profits page's elements, table, facts
+and tax period.
 Use direct paths such as `//ref metadata.accounting.periods.0`. A path
 through another `//ref` is rejected because its result can depend on
 the order in which the renderer reads the fields.
-A directly included profits page shows the credit beside box 165. A reused
-section that already contains the credit keeps it. Otherwise worksheet-only
-and nested layouts get a separate credit page. The credit always covers
-`metadata.tax.period`.
-The tax worksheet shows an untagged subtotal for each accounts period,
-which may be longer than the return. A nil return credit is shown as zero.
+A directly included profits page shows the credit beside box 165. Only a
+computed credit for the same start and end dates as `metadata.tax.period`
+counts as box 170. Comparative credits remain separate. If no profits page
+or return credit is present, the helper adds a separate credit page.
+
+The tax worksheet and the box 235 breakdown show interest as an untagged
+subtotal for each accounts period, which may be longer than the return.
+A nil return credit is shown as zero.
 The interest lines use pennies; genuine fractions in other adjustments are
 retained until whole-pound truncation. A return contained in one UK financial
 year need not include FY2 calculations.

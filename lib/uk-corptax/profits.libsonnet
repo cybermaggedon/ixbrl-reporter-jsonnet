@@ -16,13 +16,17 @@
     element(c, facts=self.facts()):: {
         // Keep the caller's fact array (including custom labels) intact.
         withInterest(read=function(value) value):: self + {
-            local table = super.elements[0],
-            local rows = [f for f in std.map(read, read(table.facts)) if read(f.field) != "170"],
+            local tables = read(super.elements),
+            local table = read(tables[0]),
+            local rows = [
+                f for f in std.map(read, read(table.facts))
+                if read(f.field) != "170" || read(f.kind) == "computation"
+            ],
             local pos = std.find("165", [read(f.field) for f in rows]),
             local index = if pos == [] then std.length(rows) else pos[0] + 1,
             elements: [table + {
                 facts: rows[:index] + [interest] + rows[index:],
-            }] + super.elements[1:],
+            }] + tables[1:],
         },
 	"kind": "page",
 	"elements": [

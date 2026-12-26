@@ -31,12 +31,13 @@ local wholePounds = {
 // The renderer resolves references in place. If a path crosses another
 // reference its result can depend on key order, so require a direct path.
 local isRef(value) = std.isString(value) && std.startsWith(value, "//ref ");
+local child(obj, key) =
+    if std.isArray(obj) then
+        local i = std.parseInt(key);
+        obj[if i < 0 then std.length(obj) + i else i]
+    else obj[key];
 local step(obj, key) =
-    local target =
-        if std.isArray(obj) then
-            local i = std.parseInt(key);
-            obj[if i < 0 then std.length(obj) + i else i]
-        else obj[key];
+    local target = child(obj, key);
     assert !isRef(target) : "Chained //ref is ambiguous; reference the final value directly";
     target;
 local resolve(config, value) =
@@ -110,7 +111,9 @@ assert [row.id for row in computations if std.member(interestRows, row.id)] == [
     "Non-trading loan relationship credits are already configured";
 local additions = {
     [pbt]: ids,
-    [profits]: [credit],
+    // A worksheet breaks box 235 down into its inputs. Use the untagged
+    // subtotal there, leaving the credit fact to the return-period table.
+    [profits]: [summary],
 };
 
 // The worksheet reconciles accounting profit to trading profit by deducting
@@ -151,7 +154,7 @@ local requiredInputs(years) = {
     [perAccounts]: [pbt],
     [trade]: [perAccounts, adjustment],
     "ct-net-trading-profits": ["ct-trading-profits"],
-    [profits]: ["ct-net-trading-profits", credit],
+    [profits]: ["ct-net-trading-profits", summary],
     "profits-before-charges-and-group-relief": [profits],
     [ttp + "-raw"]: ["profits-before-charges-and-group-relief"],
     "ct-profit-before-tax-total": ["ct-profit-before-tax-" + fy for fy in years],
@@ -173,22 +176,35 @@ local linked(row, inputs) =
 local breakdown(row) =
     row.kind == "group" && !("hide-breakdown" in row && row["hide-breakdown"]) &&
     !("suppress-if-zero" in row && row["suppress-if-zero"]);
+local sheetRows(sheet) = [if std.isString(item) then item else item.id for item in sheet.computations];
 local displays(worksheets, name, requiredRows) =
     local matches = [s for s in worksheets if s.id == name];
-    local items = [if std.isString(item) then item else item.id for item in matches[0].computations];
     std.length(matches) == 1 && "kind" in matches[0] && matches[0].kind == "simple" &&
-    [id for id in requiredRows if !once(items, id)] == [];
+    [id for id in requiredRows if !once(sheetRows(matches[0]), id)] == [];
 
-local addSummary(sheet) =
-    local pos = std.find("ct-profit-before-tax-total", sheet.computations);
-    local split = if pos == [] then std.length(sheet.computations) else pos[0];
-    sheet + { computations: super.computations[:split] + [summary] + super.computations[split:] };
+local addSummary(sheet, group) =
+    local items = sheetRows(sheet);
+    if std.member(items, summary) || (std.member(items, profits) && breakdown(group)) then sheet
+    else
+        local pos = std.find("ct-profit-before-tax-total", items);
+        local split = if pos == [] then std.length(items) else pos[0];
+        sheet + { computations: super.computations[:split] + [summary] + super.computations[split:] };
 
 // Only the entry point owns box 170. Other top-level elements can be
 // referenced by name from it; never inject a second credit into them.
 local profitPage = import "profits.libsonnet";
 local withCredit(context, entries, entry) =
     local read(value) = resolve(context, value);
+    // Computation facts take their dates from period-config, not from the
+    // table's context. Different paths can describe the same return dates.
+    local dates(path) =
+        local period = std.foldl(function(obj, key) read(child(obj, key)),
+                                 std.split(path, "."), context);
+        [read(period.start), read(period.end)];
+    local returnDates = dates("metadata.tax.period");
+    local isReturnCredit(f) =
+        read(f.kind) == "computation" && read(f.computation) == credit &&
+        dates(read(f["period-config"])) == returnDates;
     // A reused section can already contain a return-period credit. Inspect
     // only pages reachable from this entry, not unused top-level definitions.
     local count(value, seen=[]) =
@@ -206,8 +222,7 @@ local withCredit(context, entries, entry) =
         else if "facts" in node then
             local facts = read(node.facts);
             assert std.isArray(facts) : "Box 170 requires locally resolvable profit facts";
-            std.length([f for f in std.map(read, facts)
-                        if "computation" in f && read(f.computation) == credit])
+            std.length(std.filter(isReturnCredit, std.map(read, facts)))
         else 0;
     local children = read(entry.elements);
     assert std.isArray(children) : "Box 170 requires a locally resolvable page list";
@@ -304,7 +319,9 @@ config
         assert [row.id for row in extra if rows[row.id] + { description: row.description } != row] == [] :
             "Do not override the non-trading interest lines, credit or adjustment",
         assert (std.length([s for s in self.worksheets if s.id == "tax-calculation"]) == 0 ||
-                displays(self.worksheets, "tax-calculation", [trade, summary])) && breakdown(rows[trade]) :
+                displays(self.worksheets, "tax-calculation", [trade, summary]) ||
+                (breakdown(rows[profits]) && displays(self.worksheets, "tax-calculation", [trade, profits]))) &&
+               breakdown(rows[trade]) :
             "The tax-calculation worksheet must show the trading profit breakdown and interest subtotal",
         assert displays(self.worksheets, "detailed-profit-and-loss", [pbt]) && breakdown(rows[pbt]) :
             "The detailed-profit-and-loss worksheet must show the profit-before-tax breakdown",
@@ -313,7 +330,7 @@ config
             "Exclude overlapping interest accounts from turnover and other profit lines",
 
         worksheets: [
-            if sheet.id == "tax-calculation" then addSummary(sheet) else sheet
+            if sheet.id == "tax-calculation" then addSummary(sheet, rows[profits]) else sheet
             for sheet in super.worksheets
         ],
         computations: extra + std.flatMap(extend, computations),

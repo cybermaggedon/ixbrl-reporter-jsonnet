@@ -287,6 +287,62 @@ class NonTradingInterest(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertRegex(result.stderr, "NaN|below the minimum")
 
+    def test_comparative_credit_does_not_replace_return_credit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = csv_book(temp, [("Income:Sales", 1000), ("Income:Interest", 98)])
+            with (Path(temp) / "ledger.csv").open("a", newline="") as stream:
+                csv.writer(stream).writerows([
+                    ["01/06/19", 3, "Prior interest", "Income:Interest", -42],
+                    ["", "", "", "Bank", 42],
+                ])
+            comparison = '''
+                local pages = config.report.elements[0].elements;
+                local prior = (import "lib/uk-corptax/profits.libsonnet").creditPage;
+                local table = prior.elements[0];
+                local row = table.facts[0] + { "period-config": "metadata.accounting.periods.1" };
+                local extra = {kind: "page", elements: [table + {facts: [row]}]};
+                local main = lib.components.composite(c).with_id("report");
+            '''
+            definition, expr = base.rsplit(";", 1)
+            report = render(definition + ";" + comparison + expr +
+                            ".with_elements([main.with_elements(pages + [extra])])" + INTEREST)
+            self.assertCountEqual(by_period(report, CREDIT), [
+                ("2019-01-01", "2019-12-31", 42),
+                ("2020-01-01", "2020-12-31", 98),
+            ])
+            for concept, value in [("NetTradingProfits", 1000),
+                                   ("ProfitsBeforeOtherDeductionsAndReliefs", 1098),
+                                   ("TotalProfitsChargeableToCorporationTax", 1098)]:
+                self.assertEqual(amounts(report, "ct-comp:" + concept)[0], value)
+
+    def test_only_computed_return_credits_count(self):
+        base = REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local main = lib.components.composite(c).with_id("report");
+            local table = (import "lib/uk-corptax/profits.libsonnet").creditPage.elements[0];
+            local row = table.facts[0] + { "period-config": "metadata.accounting.periods.0" };
+        '''
+        for kind in ["computation", "money"]:
+            with self.subTest(kind=kind):
+                report = render(base + '''
+                    local extra = {kind: "page", elements: [table + {
+                        facts: [row + {kind: "%s", id: "illustration", value: 42}],
+                    }]};
+                    config.with_elements([main.with_elements(pages + [extra])])
+                ''' % kind + INTEREST)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+
+    def test_box_235_breakdown_does_not_retag_the_credit(self):
+        worksheet = '''.replace_worksheet("tax-calculation", {
+            id: "tax-calculation", kind: "simple",
+            computations: ["ct-trading-profits-raw", "profits-before-other-deductions-and-reliefs"],
+        })'''
+        for order in (worksheet + INTEREST, INTEREST + worksheet):
+            with self.subTest(order=order):
+                report = render(REPORT + "config" + order)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual("".join(report.itertext()).count("Non-trading interest income"), 1)
+
     def test_credit_uses_return_period_with_or_without_tax_worksheet(self):
         # The book has £142 in August 2019 and £98 in August 2020.
         base = REPORT.replace('import "test-examples/metadata-ct.jsonnet"', '''
@@ -439,22 +495,31 @@ class NonTradingInterest(unittest.TestCase):
         ''')
         self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
 
-    def test_deferred_profit_facts_preserve_custom_labels(self):
-        report = render(REPORT + '''
+    def test_deferred_profit_tables_preserve_custom_labels(self):
+        base = REPORT + '''
             local page = lib.components.profits(c);
             local table = page.elements[0];
-            local deferred = page + {elements: [table + {facts: "//ref saved.facts"}]};
             local main = lib.components.composite(c).with_id("report");
-            config.with_elements([main.with_elements([deferred])])
-                .with_non_trading_interest(bank=["Income:Interest"]) + {
-                    saved: { facts: [
-                        if row.field == "165" then row + {description: "Custom net trade"} else row
-                        for row in table.facts
-                    ] },
-                }
-        ''')
-        self.assertIn("Custom net trade", "".join(report.itertext()))
-        self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+            local custom = table + { facts: [
+                if row.field == "165" then row + {description: "Custom net trade"} else row
+                for row in table.facts
+            ] };
+        '''
+        for elements in ['[table + {facts: "//ref saved.facts"}]', '["//ref saved.table"]',
+                         '"//ref saved.elements"', '"//ref saved.indirect"']:
+            with self.subTest(elements=elements):
+                report = render(base + '''
+                    local deferred = page + {elements: %s};
+                    config.with_elements([main.with_elements([deferred])])
+                        .with_non_trading_interest(bank=["Income:Interest"]) + {
+                            saved: {
+                                table: custom, elements: [custom], indirect: ["//ref saved.table"],
+                                facts: custom.facts,
+                            },
+                        }
+                ''' % elements)
+                self.assertIn("Custom net trade", "".join(report.itertext()))
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
 
     def test_single_financial_year_does_not_require_fy2(self):
         template = REPORT.replace('import "test-examples/metadata-ct.jsonnet"', '''
