@@ -3,6 +3,19 @@ local test = import "jsonnetunit/test.libsonnet";
 local base = import "lib/base.libsonnet";
 
 test.suite({
+    testEditsBetweenUpdatesStayInTheDependencyGraph: {
+        local start = base.config() + { report +: { computations: [{ id: "old" }] } },
+        local first = start.include_computations([{ id: "total", input: "missing" }]),
+        local corrected = first + {
+            report +: {
+                computations: [row + { input: "corrected" } for row in super.computations if row.id == "total"],
+            },
+        },
+        local final = corrected.include_computations([{ id: "corrected" }]),
+        actual: final.report.computations,
+        expect: [{ id: "corrected" }, { id: "total", input: "corrected" }],
+    },
+
     testChainedUpdatesUseTheFinalDefinition: {
         local config = base.config() + { report +: { computations: [{ id: "original" }] } },
         local result = config

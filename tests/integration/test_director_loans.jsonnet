@@ -38,6 +38,43 @@ local customised = original.with_metadata(withLoans)
     .replace_worksheet("profit-and-loss", { id: "profit-and-loss", computations: ["fees"] });
 
 test.suite({
+    testWholePageListsCanBeDeferred: {
+        local refs = ["//ref pages", "//import test/pages.yaml"],
+        local composite = lib.components.composite({}),
+        actual: [
+            [
+                original.with_elements(ref).report.elements,
+                original.with_elements([composite.with_elements(ref)]).report.elements[0].elements,
+            ]
+            for ref in refs
+        ],
+        expect: [[ref, ref] for ref in refs],
+    },
+    testCorrectedBalancesSurviveFurtherUpdates: {
+        local balance(id) = lib.computation(id, id).at_end() + {
+            kind: "constant", values: { "2020-12-31": 100, "2019-12-31": 0 },
+        },
+        local md = withLoans + { directors +: { loans +: { outstanding: "receivable" } } },
+        local initial = original.with_metadata(md).include_computations([
+            balance("bank"), balance("receivable"),
+        ]),
+        local corrected = initial + {
+            report +: {
+                computations: [
+                    if row.id == "bank" || row.id == "receivable"
+                    then row + { values +: { "2020-12-31": 200 } }
+                    else row
+                    for row in super.computations
+                ],
+            },
+        },
+        local balances(updates) =
+            local rows = corrected.include_computations(updates).report.computations;
+            local byId = { [row.id]: row for row in rows };
+            [byId[id].values["2020-12-31"] for id in ["bank", "receivable"]],
+        actual: [balances([]), balances([balance("fee")])],
+        expect: [[200, 200], [200, 200]],
+    },
     testYamlReferencesPassThroughAlongsideLoans: {
         local report = original.with_elements([{
             kind: "composite",

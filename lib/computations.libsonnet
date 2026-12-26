@@ -69,8 +69,10 @@
     order:: function(comps)
         self.order_by_id(self.by_id(comps), comps),
 
-    update:: function(base, updates)
-        self.order_by_id(self.by_id(base) + self.by_id(updates)),
+    update:: function(base, updates, sort=true)
+        local map = self.by_id(base) + self.by_id(updates);
+        local rows = [map[id] for id in std.objectFields(map)];
+        if sort then self.order_by_id(map, rows) else rows,
 
 }
 
