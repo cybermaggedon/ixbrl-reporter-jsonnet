@@ -206,19 +206,19 @@ The `metadata.jsonnet` file contains all company information:
 
 Save this example as `loans.jsonnet` and use
 `(import "metadata.jsonnet") + (import "loans.jsonnet")` for the accounts
-metadata. The two columns use the period ends in that metadata. For first
-accounts omit the `previous` binding and entries. Omit `loans` entirely
-when there is nothing to disclose. A loan repaid during the year still
-requires a note, even when the closing balance is zero.
+metadata. Supply the loans as Jsonnet data: the builder cannot inspect a
+`//import` string that the renderer will load later. Omit `loans` when
+there is nothing to disclose. A loan repaid during the year still requires
+a note, even when the closing balance is zero.
 
 ```jsonnet
 {
     local current = self.accounting.periods[0].end,
-    local previous = self.accounting.periods[1].end,
+    local previous = if std.length(self.accounting.periods) > 1 then self.accounting.periods[1].end else null,
     directors +: {
         loans: {
             advances: { [current]: 300, [previous]: 200 },
-            repayments: { [current]: 500, [previous]: 0 },
+            repayments: { [current]: if previous == null then 300 else 500, [previous]: 0 },
             outstanding: { [current]: 0, [previous]: 200 },
             terms: "The loan was unsecured, bore interest at 3% and was repayable on demand. " +
                    "No amounts were written off or waived.",
@@ -233,6 +233,19 @@ the ID of an existing computation. For example, `outstanding: "director-loan-rec
 reuses a closing receivable. Do not include amounts the company owes directors.
 The note does not change the balance sheet. Give the actual rates, conditions
 and any write-offs or waivers in `terms`; this text is public.
+
+For **first-year accounts**, keep only the current period in
+`accounting.periods` and one entry in `business.average-employees`.
+The example uses a null key to omit the comparative loan amounts in that
+case. If your template does not already remove comparatives automatically,
+chain both calls below on the report after `.with_metadata(...)`:
+
+```jsonnet
+.delete_context("previous-period")
+.delete_metadata("average-employees-previous")
+```
+
+Do not remove either item when reporting two periods.
 
 ### Other Elements
 

@@ -18,9 +18,11 @@ base + {
 		with_elements(pages):: self + {
 		    local note = self.directorLoans.note,
 		    local bind(page) =
-			if std.objectHasAll(page, "directorLoanNote") then
+			// The YAML renderer resolves string references such as "//ref notes".
+			if !std.isObject(page) then page
+			else if std.objectHasAll(page, "directorLoanNote") then
 			    page + { directorLoanNote:: note }
-			else if page.kind == "composite" then
+			else if std.objectHasAll(page, "kind") && page.kind == "composite" then
 			    page + { elements: std.map(bind, super.elements) }
 			else page,
 		    report +: { elements: std.map(bind, pages) },

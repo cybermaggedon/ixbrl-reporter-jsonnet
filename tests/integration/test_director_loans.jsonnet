@@ -38,6 +38,43 @@ local customised = original.with_metadata(withLoans)
     .replace_worksheet("profit-and-loss", { id: "profit-and-loss", computations: ["fees"] });
 
 test.suite({
+    testYamlReferencesPassThroughAlongsideLoans: {
+        local report = original.with_elements([{
+            kind: "composite",
+            elements: ["//ref directors-report", original.report.elements[0], "//ref notes"],
+        }]).with_metadata(withLoans).report,
+        local pages = report.elements[0].elements,
+        actual: [pages[0], note({ elements: [pages[1]] })[2].content.content, pages[2]],
+        expect: ["//ref directors-report", loans.terms, "//ref notes"],
+    },
+    testExternalMetadataDoesNotIncludePreviousLoans: {
+        local external = customised.with_metadata("//import test/metadata.yaml"),
+        actual: {
+            metadata: external.metadata,
+            page: body(external.report),
+            worksheets: [w for w in external.report.worksheets if w.id == "director-loan"],
+            rows: [c for c in external.report.computations if std.startsWith(c.id, "director-loan-")],
+        },
+        expect: {
+            metadata: "//import test/metadata.yaml",
+            page: body(config(micro, metadata).report),
+            worksheets: [],
+            rows: [],
+        },
+    },
+    testLoanCanUseALaterComputation: {
+        local md = withLoans + { directors +: { loans +: { outstanding: "receivable" } } },
+        local due = lib.sum("receivable", "Due from director").at_end() + { inputs: ["advance"] },
+        local advance = lib.line("advance", "Advance").at_end() + { accounts: ["Assets:Loan"] },
+        local final = config(micro, md).with_metadata(md)
+            .include_computations([advance])
+            .include_computations([due]).report,
+        actual: [
+            row.id for row in final.computations
+            if std.member(["advance", "receivable", "director-loan-outstanding"], row.id)
+        ],
+        expect: ["advance", "receivable", "director-loan-outstanding"],
+    },
     testAddLoansAfterCustomisingWorksheets: {
         local final = config(micro, metadata)
             .insert_worksheet("balance-sheet", { id: "extra", computations: ["turnover"] })

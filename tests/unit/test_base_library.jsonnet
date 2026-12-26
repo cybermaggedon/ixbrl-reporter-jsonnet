@@ -3,6 +3,15 @@ local test = import "jsonnetunit/test.libsonnet";
 local base = import "lib/base.libsonnet";
 
 test.suite({
+    testChainedUpdatesUseTheFinalDefinition: {
+        local config = base.config() + { report +: { computations: [{ id: "original" }] } },
+        local result = config
+            .include_computations([{ id: "result", input: "superseded" }])
+            .include_computations([{ id: "result", input: "original" }]),
+        actual: result.report.computations,
+        expect: [{ id: "original" }, { id: "result", input: "original" }],
+    },
+
     testBaseLibraryLoads: {
         actual: std.type(base),
         expect: "object"

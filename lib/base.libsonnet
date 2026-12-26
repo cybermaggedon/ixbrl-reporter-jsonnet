@@ -32,7 +32,12 @@
             local clib = import "lib/computations.libsonnet";
 	    self + {
 		report +: {
-		    computations: clib.update(super.computations, updates)
+		    // A dependency can be supplied by a later include_computations call.
+		    // Merge by ID without forcing the preceding report's sorted list.
+		    local inherited = if "computationsById" in super then super.computationsById
+		                      else clib.by_id(super.computations),
+		    computationsById:: inherited + clib.by_id(updates),
+		    computations: clib.order_by_id(self.computationsById)
 		}
 	    },
 
