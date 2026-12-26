@@ -350,6 +350,9 @@ its child separately, or include these receipts in another profit line.
 CSV matches raw prefixes, so `Income:Interest` also reads
 `Income:Interest HMRC`. Use disjoint prefixes for separate CSV sources.
 GnuCash and Piecash match complete account names and their descendants.
+Account lists, individual paths and the backend may use local `//ref`
+references. Renderer-only account imports cannot be checked for overlap;
+provide these values in Jsonnet instead.
 
 The DPL shows bank and non-bank interest separately below gross profit.
 The tax worksheet reconciles accounting profit by deducting the interest.
@@ -360,10 +363,14 @@ Interest is then included once in company income (box 170).
 The helper adds box 170 to the `report` entry point, not to named sections
 referenced by it. You can replace the layout with `.with_elements()` before
 or after enabling interest. The entry list and individual entries may be
-local `//ref` references. A directly included profits page shows the credit
-beside box 165. Worksheet-only, nested and deferred layouts get a separate
-credit page.
-In either case the credit covers `metadata.tax.period`.
+local `//ref` references, as can the profits fact list and tax period.
+Use direct paths such as `//ref metadata.accounting.periods.0`. A path
+through another `//ref` is rejected because its result can depend on
+the order in which the renderer reads the fields.
+A directly included profits page shows the credit beside box 165. A reused
+section that already contains the credit keeps it. Otherwise worksheet-only
+and nested layouts get a separate credit page. The credit always covers
+`metadata.tax.period`.
 The tax worksheet shows an untagged subtotal for each accounts period,
 which may be longer than the return. A nil return credit is shown as zero.
 The interest lines use pennies; genuine fractions in other adjustments are

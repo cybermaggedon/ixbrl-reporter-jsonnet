@@ -236,6 +236,40 @@ class NonTradingInterest(unittest.TestCase):
             report = render(base + INTEREST)
             self.assertEqual(amounts(report, CREDIT)[0], 30)
 
+    def test_deferred_csv_accounts_use_final_paths_and_backend(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = csv_book(temp, [("Income:Sales", 1000), ("Income:Interest", 20),
+                                   ("Income:Interest HMRC", 10)])
+            fields = ''' + { source: {
+                backend: "csv", paths: ["Income:Interest", "Income:Interest HMRC"],
+            } }'''
+            for args in [
+                'bank=["//ref source.paths.0"], non_bank=["//ref source.paths.1"]',
+                'bank="//ref source.paths"',
+                'bank=["Income:Interest"], non_bank=["Income:Interest HMRC"]',
+            ]:
+                with self.subTest(args=args):
+                    self.assert_rejected(
+                        base + '.with_non_trading_interest(' + args + ')'
+                        '.with_accounts_kind("//ref source.backend")' + fields, "interest accounts"
+                    )
+            # One CSV prefix already includes both receipts.
+            report = render(base + '.with_non_trading_interest(bank=["//ref source.paths.0"])'
+                            '.with_accounts_kind("//ref source.backend")' + fields)
+            self.assertEqual(amounts(report, CREDIT), [30])
+            self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], 1030)
+            self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0], Decimal("195.70"))
+
+    def test_deferred_trading_account_must_not_include_interest(self):
+        expr = REPORT.replace('income: ["Income:Sales"]', 'income: ["//ref sales"]')
+        self.assert_rejected(expr + 'config' + INTEREST + ' + {sales: "Income"}', "interest accounts")
+
+    def test_rejects_unverifiable_interest_sources(self):
+        for options in ['.with_non_trading_interest(bank=["//import account.yaml"])',
+                        INTEREST + '.with_accounts_kind("//import kind.yaml")']:
+            with self.subTest(options=options):
+                self.assert_rejected(REPORT + "config" + options, "locally resolvable")
+
     def test_rejects_deficit_with_published_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             for bank, other in [("-10", "0"), ("2", "-12")]:
@@ -370,6 +404,57 @@ class NonTradingInterest(unittest.TestCase):
                 report = render(base + expr + " + { saved: pages }")
                 self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
                 self.assertEqual(len(amounts(report, "ct-comp:AdjustedTradingProfitOfThisPeriod")), 1)
+
+    def test_reused_pages_keep_one_credit(self):
+        base = REPORT + '''
+            local enabled = config.with_non_trading_interest(bank=["Income:Interest"]);
+            local pages = enabled.report.elements[0].elements;
+            local main = lib.components.composite(c).with_id("report");
+            local group = lib.components.composite(c).with_elements(pages);
+        '''
+        for layout in ["[group]", '"//ref saved"', '["//ref saved.0", pages[1], pages[2]]']:
+            with self.subTest(layout=layout):
+                report = render(base + "enabled.with_elements([main.with_elements(" + layout + ")])"
+                                " + { saved: pages }")
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
+
+    def test_chained_refs_do_not_hide_an_existing_credit(self):
+        base = REPORT + '''
+            local enabled = config.with_non_trading_interest(bank=["Income:Interest"]);
+            local main = lib.components.composite(c).with_id("report");
+            local saved = enabled.report.elements[0].elements;
+        '''
+        for path in ("alias", "section.0"):
+            with self.subTest(path=path):
+                self.assert_rejected(base + '''
+                    enabled.with_elements([main.with_elements(["//ref %s"])]) + {
+                        alias: "//ref saved.0", section: "//ref saved", saved: saved,
+                    }
+                ''' % path, "Chained //ref")
+
+    def test_deferred_return_period(self):
+        report = render(REPORT + 'config' + INTEREST + '''
+            + {metadata +: {tax +: {period: "//ref metadata.accounting.periods.0"}}}
+        ''')
+        self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+
+    def test_deferred_profit_facts_preserve_custom_labels(self):
+        report = render(REPORT + '''
+            local page = lib.components.profits(c);
+            local table = page.elements[0];
+            local deferred = page + {elements: [table + {facts: "//ref saved.facts"}]};
+            local main = lib.components.composite(c).with_id("report");
+            config.with_elements([main.with_elements([deferred])])
+                .with_non_trading_interest(bank=["Income:Interest"]) + {
+                    saved: { facts: [
+                        if row.field == "165" then row + {description: "Custom net trade"} else row
+                        for row in table.facts
+                    ] },
+                }
+        ''')
+        self.assertIn("Custom net trade", "".join(report.itertext()))
+        self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
 
     def test_single_financial_year_does_not_require_fy2(self):
         template = REPORT.replace('import "test-examples/metadata-ct.jsonnet"', '''

@@ -15,10 +15,10 @@
     },
     element(c, facts=self.facts()):: {
         // Keep the caller's fact array (including custom labels) intact.
-        withInterest():: self + {
+        withInterest(read=function(value) value):: self + {
             local table = super.elements[0],
-            local rows = [f for f in table.facts if f.field != "170"],
-            local pos = std.find("165", [f.field for f in rows]),
+            local rows = [f for f in std.map(read, read(table.facts)) if read(f.field) != "170"],
+            local pos = std.find("165", [read(f.field) for f in rows]),
             local index = if pos == [] then std.length(rows) else pos[0] + 1,
             elements: [table + {
                 facts: rows[:index] + [interest] + rows[index:],

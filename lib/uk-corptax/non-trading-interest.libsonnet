@@ -28,11 +28,39 @@ local wholePounds = {
     [ttp]: ttp + "-raw",
 };
 
-local accounts(rows, row) =
-    if std.isString(row) then accounts(rows, rows[row])
-    else if "accounts" in row then row.accounts
-    else if "inputs" in row then std.flatMap(function(input) accounts(rows, input), row.inputs)
-    else if "input" in row then accounts(rows, row.input)
+// The renderer resolves references in place. If a path crosses another
+// reference its result can depend on key order, so require a direct path.
+local isRef(value) = std.isString(value) && std.startsWith(value, "//ref ");
+local step(obj, key) =
+    local target =
+        if std.isArray(obj) then
+            local i = std.parseInt(key);
+            obj[if i < 0 then std.length(obj) + i else i]
+        else obj[key];
+    assert !isRef(target) : "Chained //ref is ambiguous; reference the final value directly";
+    target;
+local resolve(config, value) =
+    if isRef(value) then std.foldl(step, std.split(value[6:], "."), config)
+    else value;
+
+// Check the same account names that the renderer will use. Renderer-only
+// imports and unresolved aliases cannot establish that two sources are disjoint.
+local literal(config, value) =
+    local result = resolve(config, value);
+    assert std.isString(result) && !std.startsWith(result, "//import ") :
+        "Non-trading interest requires locally resolvable account paths and accounts.kind";
+    result;
+local pathsFor(config, source) =
+    local paths = resolve(config, source);
+    assert std.isArray(paths) : "Non-trading interest requires a local list of account paths";
+    [literal(config, path) for path in paths];
+local accounts(config, rows, source) =
+    local row = resolve(config, source);
+    if std.isString(row) then accounts(config, rows, rows[row])
+    else if "accounts" in row then pathsFor(config, row.accounts)
+    else if "inputs" in row then
+        std.flatMap(function(input) accounts(config, rows, input), resolve(config, row.inputs))
+    else if "input" in row then accounts(config, rows, row.input)
     else [];
 
 // CSV matches any prefix. GnuCash and Piecash only descend at ':' boundaries.
@@ -131,8 +159,10 @@ local requiredInputs(years) = {
 };
 local financialYear(date) =
     std.parseInt(date[:4]) - (if date[5:10] < "04-01" then 1 else 0);
-local financialYears(tax) =
-    if "period" in tax && financialYear(tax.period.start) == financialYear(tax.period.end)
+local financialYears(config, tax) =
+    local period = if "period" in tax then resolve(config, tax.period) else null;
+    if std.isObject(period) &&
+       financialYear(resolve(config, period.start)) == financialYear(resolve(config, period.end))
     then ["fy1"] else ["fy1", "fy2"];
 
 local once(items, id) = std.length(std.find(id, items)) == 1;
@@ -157,35 +187,50 @@ local addSummary(sheet) =
 // Only the entry point owns box 170. Other top-level elements can be
 // referenced by name from it; never inject a second credit into them.
 local profitPage = import "profits.libsonnet";
-local withCredit(entry) =
-    // A replacement can reuse pages from a previous worksheet-only report.
-    // Remove our fallback before deciding where the one credit belongs.
-    local pages = if std.isArray(entry.elements) then [
-        page for page in entry.elements
+local withCredit(context, entries, entry) =
+    local read(value) = resolve(context, value);
+    // A reused section can already contain a return-period credit. Inspect
+    // only pages reachable from this entry, not unused top-level definitions.
+    local count(value, seen=[]) =
+        local node = read(value);
+        if std.isArray(node) then
+            std.foldl(function(n, item) n + count(item, seen), node, 0)
+        else if std.isString(node) then
+            assert !std.startsWith(node, "//import ") :
+                "Box 170 requires locally resolvable pages";
+            assert !std.member(seen, node) : "Circular report reference: " + node;
+            local named = [e for e in entries if std.isObject(e) && "id" in e && read(e.id) == node];
+            if named == [] then 0 else count(named[0], seen + [node])
+        else if !std.isObject(node) then 0
+        else if "elements" in node then count(node.elements, seen)
+        else if "facts" in node then
+            local facts = read(node.facts);
+            assert std.isArray(facts) : "Box 170 requires locally resolvable profit facts";
+            std.length([f for f in std.map(read, facts)
+                        if "computation" in f && read(f.computation) == credit])
+        else 0;
+    local children = read(entry.elements);
+    assert std.isArray(children) : "Box 170 requires a locally resolvable page list";
+    // Remove the helper's own direct fallback before choosing a new position.
+    local pages = [
+        page for page in children
         if !std.isObject(page) || !std.objectHasAll(page, "interestFallback")
-    ] else entry.elements;
-    local direct = if std.isArray(pages) then [
+    ];
+    local existing = count(pages);
+    assert existing <= 1 : "Multiple non-trading interest facts for box 170";
+    local direct = [
         i for i in std.range(0, std.length(pages) - 1)
         if std.isObject(pages[i]) && std.objectHasAll(pages[i], "withInterest")
-    ] else [];
-    if direct != [] then
+    ];
+    if existing == 1 then entry + { elements: pages }
+    else if direct != [] then
         local i = direct[0];
-        entry + { elements: pages[:i] + [pages[i].withInterest()] + pages[i+1:] }
+        entry + { elements: pages[:i] + [pages[i].withInterest(read)] + pages[i+1:] }
     else
-        // Do not expand references or inject a whole second profits page
-        // when the original lives in a nested or deferred layout.
-        local children = if std.isArray(pages) then pages else [{ kind: "composite", elements: pages }];
-        entry + { elements: children + [profitPage.creditPage] };
+        // Leave nested sections intact and add only the missing return fact.
+        entry + { elements: pages + [profitPage.creditPage] };
 // Resolve only the entry point. Leave references to named sibling sections
 // in place so the renderer can still find them by ID.
-local resolve(config, value) =
-    if std.isString(value) && std.startsWith(value, "//ref ") then
-        std.foldl(function(obj, key)
-            if std.isArray(obj) then
-                local i = std.parseInt(key);
-                obj[if i < 0 then std.length(obj) + i else i]
-            else obj[key], std.split(value[6:], "."), config)
-    else value;
 local attach(config, source) =
     local elements = resolve(config, source);
     assert std.isArray(elements) :
@@ -201,7 +246,7 @@ local attach(config, source) =
     local index = if roots == [] then 0 else roots[0];
     assert std.isObject(entries[index]) && "elements" in entries[index] :
         "Box 170 requires a local report entry point; defer the composite's pages instead";
-    elements[:index] + [withCredit(entries[index])] + elements[index+1:];
+    elements[:index] + [withCredit(context, entries, entries[index])] + elements[index+1:];
 
 // The initial layout and every later with_elements() call use the same
 // attachment step, with references resolved against the final configuration.
@@ -216,10 +261,14 @@ config
     "non-bank-interest-received": "dpl:Non-bankInterestSimilarIncomeReceivable",
 }) + {
     with_elements(e):: super.with_elements(e) + creditLayout,
-    local csv = "accounts" in self && "kind" in self.accounts && self.accounts.kind == "csv",
-    local tax = if "metadata" in self && std.isObject(self.metadata) && "tax" in self.metadata
-                then self.metadata.tax else {},
-    local years = financialYears(tax),
+    local final = self,
+    local backend = if "accounts" in self then resolve(self, self.accounts) else {},
+    local csv =
+        assert std.isObject(backend) : "Non-trading interest requires a local accounts.kind";
+        "kind" in backend && literal(self, backend.kind) == "csv",
+    local metadata = if "metadata" in self then resolve(self, self.metadata) else {},
+    local tax = if std.isObject(metadata) && "tax" in metadata then resolve(self, metadata.tax) else {},
+    local years = financialYears(self, tax),
     report +: {
         local required = requiredInputs(years),
         // A legacy single-FY report may retain a zero-length FY2. Its
@@ -232,7 +281,8 @@ config
             input for id in std.objectFields(required) for input in rows[id].inputs
             if !std.member(allocations[id], input)
         ],
-        local paths = bank + non_bank + std.flatMap(function(input) accounts(rows, input), other),
+        local sources = pathsFor(final, bank) + pathsFor(final, non_bank),
+        local paths = sources + std.flatMap(function(input) accounts(final, rows, input), other),
         // These checks see the final definitions, even after further updates.
         assert broken == [] :
             "Non-trading interest: check inputs to profit computations: " + std.join(", ", broken),
@@ -258,7 +308,7 @@ config
             "The tax-calculation worksheet must show the trading profit breakdown and interest subtotal",
         assert displays(self.worksheets, "detailed-profit-and-loss", [pbt]) && breakdown(rows[pbt]) :
             "The detailed-profit-and-loss worksheet must show the profit-before-tax breakdown",
-        assert [a for a in bank + non_bank
+        assert [a for a in sources
                 if std.length([b for b in paths if overlap(a, b, csv)]) != 1] == [] :
             "Exclude overlapping interest accounts from turnover and other profit lines",
 
