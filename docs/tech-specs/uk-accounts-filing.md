@@ -234,6 +234,14 @@ reuses a closing receivable. Do not include amounts the company owes directors.
 The note does not change the balance sheet. Give the actual rates, conditions
 and any write-offs or waivers in `terms`; this text is public.
 
+Keep the balance sheet in Jsonnet when adding, updating or removing a loan.
+`//ref pages` can point to pages built in the same configuration, including
+those under a composite. The builder applies the final metadata to them.
+It cannot safely revise an external `//import` or a reference supplied only
+at render time. If there is no local balance sheet to update, generation
+stops instead of risking an incorrect disclosure. Other pages, such as the
+directors' report, can still be loaded separately.
+
 For **first-year accounts**, keep only the current period in
 `accounting.periods` and one entry in `business.average-employees`.
 The example uses a null key to omit the comparative loan amounts in that

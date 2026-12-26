@@ -15,18 +15,12 @@ base + {
 		    if std.objectHasAll(self, "metadata") then self else c
 		),
 
+		hadDirectorLoans:: false,
 		with_elements(pages):: self + {
-		    local note = self.directorLoans.note,
-		    // A reference can stand for an entire list or for a single page.
-		    local bindList(items) = if std.isArray(items) then std.map(bind, items) else items,
-		    local bind(page) =
-			if !std.isObject(page) then page
-			else if std.objectHasAll(page, "directorLoanNote") then
-			    page + { directorLoanNote:: note }
-			else if std.objectHasAll(page, "kind") && page.kind == "composite" then
-			    page + { elements: bindList(super.elements) }
-			else page,
-		    report +: { elements: bindList(pages) },
+		    local final = self,
+		    report +: {
+			elements: (import "frs102/bind-director-loans.libsonnet")(final, pages),
+		    },
 		},
 
 		report +: {
@@ -56,6 +50,15 @@ base + {
 		    report +: { "title": val }
 		}
 
+	    } +
+	    {
+		// Opaque imported pages are unsafe on removal as well as on addition.
+		// Remember only whether a disclosure existed, not its previous terms.
+		with_metadata(m)::
+		    local previous = self;
+		    super.with_metadata(m) + {
+			hadDirectorLoans:: previous.hadDirectorLoans || previous.directorLoans.note != [],
+		    },
 	    } +
 	    $.taxonomy("frs102"),
 

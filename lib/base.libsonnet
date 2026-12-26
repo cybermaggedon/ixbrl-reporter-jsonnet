@@ -32,11 +32,11 @@
             local clib = import "lib/computations.libsonnet";
 	    self + {
 		report +: {
-		    // Read each layer's actual list, including direct edits between
-		    // calls. Only the last layer has all the dependencies to sort.
+		    // Later updates must not change the order an intervening edit
+		    // sees. Only unresolved dependencies can wait for another batch.
 		    local batch = if "computationBatch" in super then super.computationBatch + 1 else 1,
 		    computationBatch:: batch,
-		    computations: clib.update(super.computations, updates, sort=batch == self.computationBatch)
+		    computations: clib.update(super.computations, updates, strict=batch == self.computationBatch)
 		}
 	    },
 

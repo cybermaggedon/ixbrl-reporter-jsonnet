@@ -39,16 +39,46 @@ local customised = original.with_metadata(withLoans)
 
 test.suite({
     testWholePageListsCanBeDeferred: {
+        local plain = config(micro, metadata),
         local refs = ["//ref pages", "//import test/pages.yaml"],
         local composite = lib.components.composite({}),
         actual: [
             [
-                original.with_elements(ref).report.elements,
-                original.with_elements([composite.with_elements(ref)]).report.elements[0].elements,
+                plain.with_elements(ref).report.elements,
+                plain.with_elements([composite.with_elements(ref)]).report.elements[0].elements,
             ]
             for ref in refs
         ],
         expect: [[ref, ref] for ref in refs],
+    },
+    testReferencedPagesUseTheFinalLoanTerms: {
+        local updated = withLoans + { directors +: { loans +: { terms: "Interest at 5%." } } },
+        local referenced = original.with_elements("//ref pages") + { pages: original.report.elements },
+        local final = referenced.with_metadata(updated).report,
+        actual: note(final)[2].content.content,
+        expect: "Interest at 5%.",
+    },
+    testAddLoansToReferencedPages: {
+        local plain = config(micro, metadata),
+        local ref = plain.with_elements("//ref pages").with_metadata(withLoans)
+                    + { pages: plain.report.elements },
+        actual: body(ref.report),
+        expect: body(original.report),
+    },
+    testRemoveLoansFromNestedReference: {
+        local ref = original.with_elements([{
+            kind: "composite", elements: "//ref saved.children",
+        }]) + { saved: { children: original.report.elements[0].elements } },
+        actual: body(ref.with_metadata(metadata).report),
+        expect: body(config(micro, metadata).report),
+    },
+    testReferencedIndividualBalanceSheet: {
+        local plain = config(micro, metadata),
+        local ref = plain.with_elements([{
+            kind: "composite", elements: ["//ref saved.0"],
+        }]) + { saved: plain.report.elements[0].elements },
+        actual: body(ref.with_metadata(withLoans).report),
+        expect: body(original.report),
     },
     testCorrectedBalancesSurviveFurtherUpdates: {
         local balance(id) = lib.computation(id, id).at_end() + {
