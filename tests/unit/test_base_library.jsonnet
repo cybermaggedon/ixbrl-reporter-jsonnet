@@ -39,5 +39,27 @@ test.suite({
         actual: std.type(config.with_accounts_file) == "function" &&
                 std.type(config.with_accounts_kind) == "function",
         expect: true
+    },
+
+    testDeleteWorksheetReturnsRemainingWorksheets: {
+        local config = base.config() + {
+            report +: { worksheets: [{ id: "summary" }, { id: "detail" }] },
+        },
+        actual: config.delete_worksheet("detail").report.worksheets,
+        expect: [{ id: "summary" }],
+    },
+
+    testWorksheetEditsUseFinalMetadata: {
+        local config = base.config() + {
+            local cfg = self,
+            report +: { worksheets: [{ id: "summary" }, { id: cfg.metadata.period }] },
+        },
+        local edited = config.with_metadata({ period: "prior" })
+            .insert_worksheet("summary", { id: "breakdown" })
+            .replace_worksheet("summary", { id: "revised" })
+            .delete_worksheet("prior")
+            .with_metadata({ period: "current" }),
+        actual: [sheet.id for sheet in edited.report.worksheets],
+        expect: ["revised", "breakdown", "current"],
     }
 })

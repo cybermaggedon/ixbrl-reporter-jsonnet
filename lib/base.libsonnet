@@ -38,33 +38,29 @@
 		}
 	    },
 
+	// Read the inherited worksheets on the final report so later
+	// metadata changes still reach the underlying worksheet list.
 	delete_worksheet(id)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .delete(id);
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).delete(id).val
 		}
 	    },
 
 	replace_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .replace(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).replace(id, val).val
 		}
 	    },
 
 	insert_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .insert_after(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).insert_after(id, val).val
 		}
 	    },
 
