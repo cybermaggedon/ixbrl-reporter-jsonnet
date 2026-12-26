@@ -344,13 +344,23 @@ For non-bank interest, such as repayment interest from HMRC, use
 `non_bank=["Income:Repayment interest"]`. Both arguments can be supplied
 in the same call. Use your own account names. Do not map a parent and
 its child separately, or include these receipts in another profit line.
+CSV matches raw prefixes, so `Income:Interest` also reads
+`Income:Interest HMRC`. Use disjoint prefixes for separate CSV sources.
+GnuCash and Piecash match complete account names and their descendants.
 
 The DPL shows bank and non-bank interest separately below gross profit.
 The calculation deducts their combined amount from trading profit before
-rounding and reports it once as company loan relationship income (box 170).
-Rows with no amount in any period are omitted. Remove any manual interest
-adjustments before enabling this option. This handles credits only, not
-non-trading deficits, carried-forward losses or other reliefs.
+whole-pound truncation and includes it once as company income (box 170).
+The taxable profit calculations retain penny precision until truncation.
+Keep `profit-loss-per-accounts` linked to `profit-before-tax`, and keep
+the DPL profit and tax adjustment groups visible in their worksheets.
+Remove any manual interest adjustments before enabling this option.
+
+This option supports credits only. It sets `minimum: 0` on the net credit.
+Use an `ixbrl-reporter` version that enforces `minimum` on sums to reject
+deficits before emitting a report. Versions through 1.3.1 ignore it.
+Non-trading deficits, carried-forward losses and other reliefs need
+separate treatment.
 
 The FY1/FY2 rows of the CT600 (boxes 335/385) apportion box 315 --
 the total profits chargeable -- so recent library versions point the
