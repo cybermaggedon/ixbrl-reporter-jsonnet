@@ -123,6 +123,47 @@ class NonTradingInterest(unittest.TestCase):
                     self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0],
                                      taxable * Decimal("0.19"))
 
+    def test_allowance_cannot_be_dropped_before_the_comparisons(self):
+        # A custom step between the taxable profit group and either sign
+        # comparison must not be silently replaced by the interest helper.
+        with tempfile.TemporaryDirectory() as temp:
+            for allowance, profit, loss, tax in [
+                (250, 750, 0, "161.12"),
+                (1250, 0, 250, "18.62"),
+            ]:
+                with self.subTest(allowance=allowance):
+                    base = csv_book(temp, [("Income:Sales", 1000), ("Income:Interest", 98),
+                                           ("Assets:Capital Equipment:Computer Equipment", -allowance)])
+                    # The standard mapping puts the allowance in the group itself.
+                    report = render(base + INTEREST)
+                    self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], profit)
+                    self.assertEqual(amounts(report, "ct-comp:TradingLossesOfThisOrLaterAP")[0], loss)
+                    self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0], Decimal(tax))
+
+                    before = override("ct-trading-profits-raw", '{inputs: ["profit-loss-per-accounts"]}')
+                    step = '''{input: {kind: "sum",
+                        inputs: ["ct-trading-profits-raw", "ct-annual-investment-allowance"]}}'''
+                    definition, expr = base.rsplit(";", 1)
+                    for suffix in ("pos", "neg"):
+                        changed = before + override("ct-trading-profits-if-" + suffix, step)
+                        self.assert_rejected(definition + "; (" + expr + changed + ")" + INTEREST,
+                                             "must use ct-trading-profits-raw directly")
+
+    def test_late_balancing_charge_cannot_leave_the_subtotal_stale(self):
+        charge = '''{inputs +: [{
+            kind: "constant", description: "Balancing charge",
+            values: {"2020-12-31": 100, "2019-12-31": 0},
+        }]}'''
+        edit = override("ct-trading-profits-raw", charge)
+        with tempfile.TemporaryDirectory() as temp:
+            base = csv_book(temp, [("Income:Sales", 1000), ("Income:Interest", 98),
+                                   ("Assets:Capital Equipment:Computer Equipment", -250)])
+            self.assert_rejected(base + INTEREST + edit, "Trading inputs changed")
+            definition, expr = base.rsplit(";", 1)
+            report = render(definition + "; (" + expr + edit + ")" + INTEREST)
+            self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], 850)
+            self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], 948)
+
     def test_fractional_rnd_is_not_rounded_to_pennies(self):
         report = REPORT.replace("accounts +: {", '''
             accounts +: { compound_inputs +: { "rnd-qualifying-expenditure": ["salaries"] },
@@ -261,6 +302,44 @@ class NonTradingInterest(unittest.TestCase):
         ]:
             with self.subTest(layout=layout):
                 report = render(base + "config.with_elements(" + layout + ")" + INTEREST)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
+
+    def test_replacing_pages_after_interest_keeps_one_credit(self):
+        base = REPORT + '''
+            local enabled = config.with_non_trading_interest(bank=["Income:Interest"]);
+            local report = lib.components.composite(c).with_id("report");
+            local short = enabled.with_elements([report.with_elements(config.report.elements[0].elements[1:])]);
+            local profits = config.report.elements[0].elements[0];
+            local previous = short.report.elements[0].elements;
+        '''
+        for expr in ["enabled.with_elements(e=config.report.elements)",
+                     "enabled.with_elements(enabled.report.elements)",
+                     "short.with_elements(short.report.elements)",
+                     "short.with_elements([report.with_elements([profits] + previous)])",
+                     "short.with_elements([report.with_elements(previous + [profits])])"]:
+            with self.subTest(expr=expr):
+                report = render(base + expr)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
+
+    def test_deferred_entry_with_and_without_named_siblings(self):
+        base = REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local composite = lib.components.composite(c);
+            local entry = composite.with_id("report");
+        '''
+        for expr in [
+            'config.with_elements(["//ref layout.entry"])' + INTEREST + '''
+                + {layout: {entry: entry.with_elements(pages)}}''',
+            'config' + INTEREST + '''.with_elements(["//ref layout.section", "//ref layout.entry"])
+                + {layout: {
+                    entry: entry.with_elements([pages[0], "sheets"]),
+                    section: composite.with_id("sheets").with_elements(pages[1:]),
+                }}''',
+        ]:
+            with self.subTest(expr=expr):
+                report = render(base + expr)
                 self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
                 self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
 

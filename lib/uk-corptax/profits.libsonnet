@@ -9,6 +9,7 @@
         "period-config": "metadata.tax.period",
     },
     creditPage:: {
+        interestFallback:: true,
         kind: "page",
         elements: [{ kind: "facttable", title: "Non-trading income", facts: [interest] }],
     },

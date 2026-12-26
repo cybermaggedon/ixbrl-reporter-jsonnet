@@ -101,11 +101,16 @@ local tradingInputs(rows) =
         for item in rows[trade].inputs if item != adjustment
     ];
 local base = { [row.id]: row for row in computations };
-local tradingSubtotal = lib.sum(subtotal, "Trading result excluding interest").in_year()
-    + { inputs: tradingInputs(base) };
+local tradingSubtotal(rows) = lib.sum(subtotal, "Trading result excluding interest").in_year()
+    + { inputs: tradingInputs(rows) };
 local comparisons = ["ct-trading-profits-if-pos", "ct-trading-profits-if-neg"];
+// Redirect only the standard comparison inputs. An intervening computation
+// could contain allowances or other adjustments not present in the worksheet.
+assert [id for id in comparisons if base[id].input != trade] == [] :
+    "Both trading comparisons must use ct-trading-profits-raw directly; " +
+    "apply custom trading adjustments to ct-trading-profits-raw before enabling interest";
 local extend(row) =
-    if row.id == trade then [row + { inputs +: [adjustment] }, tradingSubtotal]
+    if row.id == trade then [row + { inputs +: [adjustment] }, tradingSubtotal(base)]
     else if row.id in additions then [row + { inputs +: additions[row.id] }]
     else if std.member(comparisons, row.id) then [row + { input: subtotal }]
     else [row];
@@ -153,7 +158,12 @@ local addSummary(sheet) =
 // referenced by name from it; never inject a second credit into them.
 local profitPage = import "profits.libsonnet";
 local withCredit(entry) =
-    local pages = entry.elements;
+    // A replacement can reuse pages from a previous worksheet-only report.
+    // Remove our fallback before deciding where the one credit belongs.
+    local pages = if std.isArray(entry.elements) then [
+        page for page in entry.elements
+        if !std.isObject(page) || !std.objectHasAll(page, "interestFallback")
+    ] else entry.elements;
     local direct = if std.isArray(pages) then [
         i for i in std.range(0, std.length(pages) - 1)
         if std.isObject(pages[i]) && std.objectHasAll(pages[i], "withInterest")
@@ -166,34 +176,46 @@ local withCredit(entry) =
         // when the original lives in a nested or deferred layout.
         local children = if std.isArray(pages) then pages else [{ kind: "composite", elements: pages }];
         entry + { elements: children + [profitPage.creditPage] };
+// Resolve only the entry point. Leave references to named sibling sections
+// in place so the renderer can still find them by ID.
+local resolve(config, value) =
+    if std.isString(value) && std.startsWith(value, "//ref ") then
+        std.foldl(function(obj, key)
+            if std.isArray(obj) then
+                local i = std.parseInt(key);
+                obj[if i < 0 then std.length(obj) + i else i]
+            else obj[key], std.split(value[6:], "."), config)
+    else value;
 local attach(config, source) =
-    // The root list itself can be stored under another configuration key.
-    // Keep its named siblings at the top level for the renderer to resolve.
-    local elements =
-        if std.isString(source) && std.startsWith(source, "//ref ") then
-            std.foldl(function(obj, key)
-                if std.isArray(obj) then
-                    local i = std.parseInt(key);
-                    obj[if i < 0 then std.length(obj) + i else i]
-                else obj[key], std.split(source[6:], "."), config)
-        else source;
+    local elements = resolve(config, source);
     assert std.isArray(elements) :
         "Box 170 requires a local report entry point; defer the composite's pages instead";
+    local context = config + { report +: { elements: elements } };
+    local entries = [resolve(context, e) for e in elements];
     local roots = [
-        i for i in std.range(0, std.length(elements) - 1)
-        if std.isObject(elements[i]) && "id" in elements[i] && elements[i].id == "report"
+        i for i in std.range(0, std.length(entries) - 1)
+        if std.isObject(entries[i]) && "id" in entries[i] && resolve(context, entries[i].id) == "report"
     ];
-    assert std.length(roots) == 1 || std.length(elements) == 1 :
+    assert std.length(roots) == 1 || std.length(entries) == 1 :
         "Non-trading interest requires a single report entry point";
     local index = if roots == [] then 0 else roots[0];
-    elements[:index] + [withCredit(elements[index])] + elements[index+1:];
+    assert std.isObject(entries[index]) && "elements" in entries[index] :
+        "Box 170 requires a local report entry point; defer the composite's pages instead";
+    elements[:index] + [withCredit(entries[index])] + elements[index+1:];
+
+// The initial layout and every later with_elements() call use the same
+// attachment step, with references resolved against the final configuration.
+local creditLayout = {
+    local final = self,
+    report +: { elements: attach(final, super.elements) },
+};
 
 config
 .include_tags({
     "bank-interest-received": "dpl:BankInterestSimilarIncomeReceivable",
     "non-bank-interest-received": "dpl:Non-bankInterestSimilarIncomeReceivable",
 }) + {
-    local final = self,
+    with_elements(e):: super.with_elements(e) + creditLayout,
     local csv = "accounts" in self && "kind" in self.accounts && self.accounts.kind == "csv",
     local tax = if "metadata" in self && std.isObject(self.metadata) && "tax" in self.metadata
                 then self.metadata.tax else {},
@@ -214,8 +236,9 @@ config
         // These checks see the final definitions, even after further updates.
         assert broken == [] :
             "Non-trading interest: check inputs to profit computations: " + std.join(", ", broken),
-        assert rows[subtotal] == tradingSubtotal &&
-               [id for id in comparisons if rows[id].kind != "compare" || rows[id].input != subtotal] == [] &&
+        assert rows[subtotal] == tradingSubtotal(rows) :
+            "Trading inputs changed after enabling non-trading interest; apply the adjustments first",
+        assert [id for id in comparisons if rows[id].kind != "compare" || rows[id].input != subtotal] == [] &&
                rows["ct-trading-profits-if-pos"].comparison == "greater" &&
                rows["ct-trading-profits-if-neg"].comparison == "less" :
             "Trading profits and losses must use the interest-free subtotal",
@@ -239,11 +262,10 @@ config
                 if std.length([b for b in paths if overlap(a, b, csv)]) != 1] == [] :
             "Exclude overlapping interest accounts from turnover and other profit lines",
 
-        elements: attach(final, super.elements),
         worksheets: [
             if sheet.id == "tax-calculation" then addSummary(sheet) else sheet
             for sheet in super.worksheets
         ],
         computations: extra + std.flatMap(extend, computations),
     },
-}
+} + creditLayout

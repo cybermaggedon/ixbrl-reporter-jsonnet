@@ -332,9 +332,12 @@ line_inputs +: {
 },
 ```
 
-Then call the following on the corporation tax report **after** applying
-your computation and worksheet overrides. A later override that drops a
-required interest row or counts it twice will fail generation:
+Put allowances and balancing charges in `ct-trading-profits-raw`. Both
+trading comparisons must read that group directly. An intermediate
+calculation would be bypassed when the helper switches to the interest-free
+subtotal, so it is rejected. Apply the interest option **after** configuring
+trading inputs and worksheets; later changes that leave a stale subtotal
+are also rejected:
 
 ```jsonnet
 .with_non_trading_interest(bank=["Income:Interest"])
@@ -355,8 +358,11 @@ original trading inputs and adjustments before whole-pound truncation.
 Interest is then included once in company income (box 170).
 
 The helper adds box 170 to the `report` entry point, not to named sections
-referenced by it. A directly included profits page shows it beside box 165.
-Worksheet-only, nested and deferred layouts get a separate credit page.
+referenced by it. You can replace the layout with `.with_elements()` before
+or after enabling interest. The entry list and individual entries may be
+local `//ref` references. A directly included profits page shows the credit
+beside box 165. Worksheet-only, nested and deferred layouts get a separate
+credit page.
 In either case the credit covers `metadata.tax.period`.
 The tax worksheet shows an untagged subtotal for each accounts period,
 which may be longer than the return. A nil return credit is shown as zero.
