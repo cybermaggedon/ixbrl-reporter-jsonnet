@@ -133,7 +133,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.segment("loss-reform", "post-loss-reform")
 	.segment("territory", "uk"),
 
-    accts.group("ct-trading-profits-raw", "Taxable profits")
+    accts.group("ct-trading-profits-raw", "Adjusted trading profit or loss")
 	.in_year()
 	.segment("business-type", "company"),
 
@@ -151,7 +151,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.less()
 	.in_year(),
 
-    accts.round("ct-trading-profits", "Taxable profits")
+    accts.round("ct-trading-profits", "Taxable trading profits")
 	.down()
 	.in_year()
 	.segment("business-type", "company"),
@@ -169,7 +169,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 
     accts.sum(
 	"ct-net-trading-profits",
-        "Profits chargeable to corporation tax"
+        "Net trading profits"
     )
 	.in_year()
 	.segment("business-type", "company"),
@@ -238,7 +238,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.nearest()
     	.segment("business-type", "company"),
 
-    accts.group("ct-profit-before-tax-total", "Profits, by financial year")
+    accts.group("ct-profit-before-tax-total", "Profits chargeable to corporation tax by financial year")
 	.in_year()
     	.segment("business-type", "company"),
 

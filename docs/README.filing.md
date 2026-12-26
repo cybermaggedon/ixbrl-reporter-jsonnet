@@ -320,11 +320,9 @@ Notes:
 
 ## 6. Non-trade income: bank interest and CT600 box 170
 
-For a trading company with non-trading interest receivable, keep that
-income in accounting profit but outside turnover and taxable trading
-profit. The library does not assume that every company's interest is
-non-trading. To opt in, first map turnover without the interest accounts.
-For the sample book, replace the default `Income` parent in `mapping.jsonnet`:
+Use this for interest **outside the trade**, not card cashback or trading
+income. Keep it in the detailed P&L but out of turnover. In the sample
+book, replace the `Income` parent with the trading accounts in your mapping:
 
 ```jsonnet
 line_inputs +: {
@@ -332,70 +330,79 @@ line_inputs +: {
 },
 ```
 
-Put allowances and balancing charges in `ct-trading-profits-raw`. Both
-trading comparisons must read that group directly. An intermediate
-calculation would be bypassed when the helper switches to the interest-free
-subtotal, so it is rejected. Apply the interest option **after** configuring
-trading inputs and worksheets; later changes that leave a stale subtotal
-are also rejected:
+Call the helper once on the corporation tax report:
 
 ```jsonnet
 .with_non_trading_interest(bank=["Income:Interest"])
 ```
 
-For non-bank interest, such as repayment interest from HMRC, use
-`non_bank=["Income:Repayment interest"]`. Both arguments can be supplied
-in the same call. Use your own account names. Do not map a parent and
-its child separately, or include these receipts in another profit line.
-CSV matches raw prefixes, so `Income:Interest` also reads
-`Income:Interest HMRC`. Use disjoint prefixes for separate CSV sources.
-GnuCash and Piecash match complete account names and their descendants.
-Account lists, individual paths and the backend may use local `//ref`
-references. Renderer-only account imports cannot be checked for overlap;
-provide these values in Jsonnet instead.
+For HMRC repayment interest use `non_bank=["Income:Repayment interest"]`.
+If you have both kinds you **must** supply both lists in the same call.
+Use explicit, distinct account paths: GnuCash includes subaccounts and CSV
+matches any prefix. The tax worksheet shows interest for each displayed
+period. Use the return period's amount for box 170, not a comparative.
+If the worksheet does not cover the return dates, see the manual option below.
 
-The DPL shows bank and non-bank interest separately below gross profit.
-The tax worksheet reconciles accounting profit by deducting the interest.
-Taxable trading profit and loss are calculated independently, using the
-original trading inputs and adjustments before whole-pound truncation.
-Interest is then included once in company income (box 170).
+For example, £1,000 trading profit and £98 interest give £1,098 profit
+per accounts. Deduct £98 from the trade and include it once in box 170.
+A net debit of £10 instead gives £990 per accounts: add back £10, leaving
+£1,000 trading profit and zero in box 170. The helper does **not** claim
+deficit relief. Review any current or carried-forward deficit separately.
 
-The helper adds box 170 to the `report` entry point, not to named sections
-referenced by it. You can replace the layout with `.with_elements()` before
-or after enabling interest. The entry list and individual entries may be
-local `//ref` references, as can the profits page's elements, table, facts
-and tax period.
-Use direct paths such as `//ref metadata.accounting.periods.0`. A path
-through another `//ref` is rejected because its result can depend on
-the order in which the renderer reads the fields.
-A directly included profits page shows the credit beside box 165. Only a
-computed credit for the same start and end dates as `metadata.tax.period`
-counts as box 170. Use ISO calendar dates (`YYYY-MM-DD`, or `YYYYMMDD`
-on supported renderers). The comparison ignores any time and offset.
-Week dates are not supported. Comparative credits remain separate. If no
-profits page or return credit is present, the helper adds a separate credit page.
+### Manual alternative
 
-The tax worksheet and the box 235 breakdown show interest as an untagged
-subtotal for each accounts period, which may be longer than the return.
-A nil return credit is shown as zero.
-The interest lines use pennies; genuine fractions in other adjustments are
-retained until whole-pound truncation. A return contained in one UK financial
-year need not include FY2 calculations.
-Keep `profit-loss-per-accounts` linked to `profit-before-tax` and remove
-manual interest adjustments before enabling this option.
+For custom calculations, use these rows **instead of** the helper. This
+example assumes the DPL already includes the interest once outside turnover
+and the account contains only credits. Add to your computations:
 
-`ixbrl-reporter` 1.3.1 does not enforce `minimum` on sums. A negative net
-credit therefore fails the helper's conversion to integer pence with a
-`cannot convert float NaN to integer` error. Non-trading deficits,
-carried-forward losses and other reliefs need separate treatment.
+```jsonnet
+accts.library.line(
+    "adjustments-non-trading-loan-relationship-credits-per-accounts",
+    "Less: non-trading interest credits"
+)
+    .in_year().reverse_sign()
+    .segment("business-name", "metadata.business.company-name")
+    .segment("business-type", "trade")
+    .segment("loss-reform", "post-loss-reform")
+    .segment("territory", "uk"),
 
-The FY1/FY2 rows of the CT600 (boxes 335/385) apportion box 315 --
-the total profits chargeable -- so recent library versions point the
-FY apportionment at `total-profits-chargeable-to-corporation-tax`.
-If yours apportions `ct-net-trading-profits`, box 335 will not
-reconcile to box 315 once box 170 income exists.
+accts.library.line(
+    "profits-and-gains-from-non-trading-loan-relationships",
+    "Non-trading interest profits (box 170)"
+).in_year().segment("business-type", "company"),
+```
 
-Check box 170 against the net non-trading interest for the return dates.
+Extend your mappings without dropping existing allowances and adjustments:
+
+```jsonnet
+line_inputs +: {
+    "adjustments-non-trading-loan-relationship-credits-per-accounts": ["Income:Interest"],
+    "profits-and-gains-from-non-trading-loan-relationships": ["Income:Interest"],
+},
+compound_inputs +: {
+    "ct-trading-profits-raw" +: ["adjustments-non-trading-loan-relationship-credits-per-accounts"],
+    "profits-before-other-deductions-and-reliefs" +: ["profits-and-gains-from-non-trading-loan-relationships"],
+},
+```
+
+Include the second row on the tax worksheet. The first row is a deduction
+in the calculation, but the tagged credit is positive. Set
+`"adjustments-non-trading-loan-relationship-credits-per-accounts": true`
+in `.include_sign_reverse()`. If the worksheet does not cover the return
+period (for example, long accounts), include this fact in your profits table:
+
+```jsonnet
+{
+    id: "profits-and-gains-from-non-trading-loan-relationships",
+    computation: "profits-and-gains-from-non-trading-loan-relationships",
+    context: "report-period", field: "170", kind: "computation",
+    description: "Non-trading loan relationship profits",
+    "period-config": "metadata.tax.period",
+}
+```
+
+Check that the financial-year allocations use total chargeable profits
+(box 315), not just net trading profits (box 165).
 
 ## 7. iXBRL dimensions on adjustment facts
 
