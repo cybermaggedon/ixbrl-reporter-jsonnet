@@ -59,10 +59,6 @@
 	    "Expenses:Interest paid"
 	],
 
-	"interest-received": [
-	    "Income:Interest Income"
-	],
-
 	office: [
 	    "Expenses:Administration and office expenses"
 	],
@@ -169,10 +165,6 @@
 	    "Expenses:Capital Losses"
 	],
 	
-	"interest-income": [
-	    "Revenue:Interest Income"
-	],
-
 	"other-income": [
 	    "Revenue:Other Income"
 	],
@@ -190,7 +182,6 @@
             "capital-gains",
             "gifts-received",
             "other-income",
-            "interest-income",
             "dividends",
 	],
 
@@ -199,7 +190,6 @@
             "capital-gains",
             "gifts-received",
             "other-income",
-            "interest-income",
             "dividends",
 	],
 

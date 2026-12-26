@@ -19,6 +19,9 @@ base + {
 		    "worksheets": ws
 		},
 
+		with_non_trading_interest(bank=[], non_bank=[])::
+		    (import "uk-corptax/non-trading-interest.libsonnet")($, self, bank, non_bank),
+
 		with_accounting_standards(val):: self + {
 		    report +: { "accounting-standards": val }
 		},

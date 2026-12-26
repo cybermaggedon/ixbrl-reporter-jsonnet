@@ -320,57 +320,37 @@ Notes:
 
 ## 6. Non-trade income: bank interest and CT600 box 170
 
-Bank interest is a non-trading loan relationship credit (CT600 box
-170), not trade income, but it sits inside profit-per-accounts.  To
-report it correctly, deduct it from the trade computation and add it
-back as non-trade income:
-
-```jsonnet
-// Deduct from trading profit.  This concept lives in the trade
-// hypercubes and needs the full trade dimensional signature (see
-// section 7).
-accts.library.line(
-    "adjustments-non-trading-loan-relationship-credits-per-accounts",
-    "Less: non-trading loan relationship credits (bank interest)"
-)
-    .in_year()
-    .reverse_sign()
-    .segment("business-name", "metadata.business.company-name")
-    .segment("business-type", "trade")
-    .segment("loss-reform", "post-loss-reform")
-    .segment("territory", "uk"),
-
-// Report as box 170 income.
-accts.library.line(
-    "profits-and-gains-from-non-trading-loan-relationships",
-    "Non-trading loan relationship profits (bank interest)"
-)
-    .in_year()
-    .segment("business-type", "company"),
-```
-
-with the mapping additions:
+For a trading company with non-trading interest receivable, keep that
+income in accounting profit but outside turnover and taxable trading
+profit. The library does not assume that every company's interest is
+non-trading. To opt in, first map turnover without the interest accounts.
+For the sample book, replace the default `Income` parent in `mapping.jsonnet`:
 
 ```jsonnet
 line_inputs +: {
-    "adjustments-non-trading-loan-relationship-credits-per-accounts": [
-        "Income:Interest",
-    ],
-    "profits-and-gains-from-non-trading-loan-relationships": [
-        "Income:Interest",
-    ],
-},
-compound_inputs +: {
-    "ct-trading-profits-raw": [
-        // ...existing members...,
-        "adjustments-non-trading-loan-relationship-credits-per-accounts",
-    ],
-    "profits-before-other-deductions-and-reliefs": [
-        "ct-net-trading-profits",
-        "profits-and-gains-from-non-trading-loan-relationships",
-    ],
+    income: ["Income:Sales", "Income:Misc"],
 },
 ```
+
+Then call the following on the corporation tax report **after** applying
+your computation and worksheet overrides. A later override that drops a
+required interest row or counts it twice will fail generation:
+
+```jsonnet
+.with_non_trading_interest(bank=["Income:Interest"])
+```
+
+For non-bank interest, such as repayment interest from HMRC, use
+`non_bank=["Income:Repayment interest"]`. Both arguments can be supplied
+in the same call. Use your own account names. Do not map a parent and
+its child separately, or include these receipts in another profit line.
+
+The DPL shows bank and non-bank interest separately below gross profit.
+The calculation deducts their combined amount from trading profit before
+rounding and reports it once as company loan relationship income (box 170).
+Rows with no amount in any period are omitted. Remove any manual interest
+adjustments before enabling this option. This handles credits only, not
+non-trading deficits, carried-forward losses or other reliefs.
 
 The FY1/FY2 rows of the CT600 (boxes 335/385) apportion box 315 --
 the total profits chargeable -- so recent library versions point the
@@ -378,8 +358,7 @@ FY apportionment at `total-profits-chargeable-to-corporation-tax`.
 If yours apportions `ct-net-trading-profits`, box 335 will not
 reconcile to box 315 once box 170 income exists.
 
-Fill box 170 in the form values by hand (`ct600
---output-form-values` does not seed it from older computations).
+Check box 170 against the non-trading income in the tax calculation.
 
 ## 7. iXBRL dimensions on adjustment facts
 
