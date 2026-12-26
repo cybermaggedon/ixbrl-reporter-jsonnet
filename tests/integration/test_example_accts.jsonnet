@@ -51,6 +51,18 @@ test.suite({
         },
     },
 
+    testExternalMetadataIsRedactedAtRenderTime: {
+        local external = config.with_metadata("//import test/metadata.yaml"),
+        local ids = external.report.taxonomy["document-metadata"],
+        actual: [
+            external.metadata,
+            std.member(ids, "contact-email"),
+            std.member(ids, "vat-registration"),
+            std.member(ids, "company-name"),
+        ],
+        expect: ["//import test/metadata.yaml", false, false, true],
+    },
+
     // Test accounting dates are logical
     testAccountingDatesValid: {
         local balance_date = config.metadata.accounting["balance-sheet-date"],

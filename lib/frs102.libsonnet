@@ -4,7 +4,7 @@ local base = import "base.libsonnet";
 // A filleted copy is public. Keep the registered office, not the
 // correspondence details or any tax data shared with another report.
 local filletedMetadata(m) =
-    local contact = std.get(m.business, "contact", {});
+    local contact = if std.objectHasAll(m.business, "contact") then m.business.contact else {};
     m + {
         tax:: null,
         business +: {
@@ -51,7 +51,7 @@ base + {
 		},
 
 		with_metadata(m):: self + {
-		    metadata: if self.report["accounts-type"] == "filleted-accounts"
+		    metadata: if std.isObject(m) && self.report["accounts-type"] == "filleted-accounts"
 			then filletedMetadata(m) else m,
 		},
 
