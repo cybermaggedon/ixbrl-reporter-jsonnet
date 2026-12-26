@@ -8,6 +8,12 @@ base + {
 	frs102(c)::
 	    $.config() +
 	    {
+		// Build the note once from the final metadata. Balance-sheet pages
+		// refer to it by name, even if they were built before with_metadata().
+		local loans = (import "frs102/director-loans.libsonnet").disclosure(
+		    if std.objectHasAll(self, "metadata") then self else c
+		),
+
 		report +: {
 		    "accounting-standards": "none",
 		    "accounts-status": "none",
@@ -15,8 +21,9 @@ base + {
 		    "title": "none",
 		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
-		    "computations": comps($),
-		    "worksheets": ws,
+		    "computations": comps($) + loans.computations,
+		    "worksheets": ws + loans.worksheets,
+		    "director-loan-note": loans.content,
 		},
 
 		with_accounting_standards(val):: self + {

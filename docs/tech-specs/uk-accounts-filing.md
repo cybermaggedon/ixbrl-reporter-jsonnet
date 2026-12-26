@@ -200,6 +200,63 @@ The `metadata.jsonnet` file contains all company information:
 | `notes` | Standard notes to accounts |
 | `simple-notes` | Simplified notes |
 
+### Advances to directors
+
+Supply `directors.loans` in the final Jsonnet metadata. Omit it if there
+is nothing to disclose. A loan repaid during the year still requires a note.
+Save this example as `loans.jsonnet`:
+
+```jsonnet
+{
+    local current = self.accounting.periods[0].end,
+    local previous = if std.length(self.accounting.periods) > 1 then self.accounting.periods[1].end else null,
+    directors +: {
+        loans: {
+            advances: { [current]: 300, [previous]: 200 },
+            repayments: { [current]: if previous == null then 300 else 500, [previous]: 0 },
+            outstanding: { [current]: 0, [previous]: 200 },
+            terms: "The loan was unsecured, bore interest at 3% and was repayable on demand. " +
+                   "No amounts were written off or waived.",
+        },
+    },
+}
+```
+
+To try it with the bundled accounts, run from the repository root:
+
+```sh
+jsonnet -J . -e 'local base = import "test-examples/unaud-micro.jsonnet";
+  base.with_metadata(base.metadata + (import "loans.jsonnet"))' > loans.json
+ixbrl-reporter loans.json report ixbrl > loans.xhtml
+```
+
+Use gross advances and repayments, not the net movement. For each row supply
+amounts keyed by every displayed period end (including explicit zeros), or
+the ID of an existing computation. For example, `outstanding: "director-loan-receivable"`
+reuses a closing receivable. Do not include amounts the company owes directors.
+The note does not change the balance sheet. Give the actual rates, conditions
+and any write-offs or waivers in `terms`; this text is public.
+
+The standard balance sheets include the note before approval. For a custom
+balance sheet, place `(import "lib/frs102/director-loans.libsonnet").slot`
+after `{ worksheet: "balance-sheet" }` in the HTML content. The renderer
+resolves that slot from the final report. Regenerate older saved pages to
+include it. Supply loan data in Jsonnet, not through a renderer-only metadata
+import. Check the rendered amounts and terms before filing either copy.
+
+For **first-year accounts**, keep only the current period in
+`accounting.periods` and one entry in `business.average-employees`.
+The example uses a null key to omit the comparative loan amounts in that
+case. If your template does not already remove comparatives automatically,
+chain both calls below on the report after `.with_metadata(...)`:
+
+```jsonnet
+.delete_context("previous-period")
+.delete_metadata("average-employees-previous")
+```
+
+Do not remove either item when reporting two periods.
+
 ### Other Elements
 
 | Element | Description |

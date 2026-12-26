@@ -44,6 +44,7 @@
                         {
 			    "worksheet": "balance-sheet"
                         },
+                        (import "director-loans.libsonnet").slot,
                         {
 			    "element": $["balance-sheet-notes-audited-small"]
                         },
