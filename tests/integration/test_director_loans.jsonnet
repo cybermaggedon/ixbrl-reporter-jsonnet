@@ -7,48 +7,92 @@ local loans = {
     outstanding: { "2020-12-31": 0, "2019-12-31": 200 },
     terms: "Unsecured, repayable on demand at 3% interest.",
 };
-local report(sheet, md) =
-    local c = { metadata: md, resource(name):: import "test-examples/detail/signature.jsonnet" };
+local config(sheet, initial) =
+    local c = { metadata:: initial, resource(name):: import "test-examples/detail/signature.jsonnet" };
     lib.from_element_def({
         element: "frs102",
-        elements: [{ element: sheet, signature: "signature" }],
-    }, c).with_metadata(md).report;
+        elements: [{
+            element: "composite",
+            elements: [{ element: sheet, signature: "signature" }],
+        }],
+    }, c);
 local withLoans = metadata + { directors +: { loans: loans } };
-local micro = report("balance-sheet-unaudited-micro", withLoans);
-local body(r) = r.elements[0].elements[0].root.content;
+local micro = "balance-sheet-unaudited-micro";
+local pages = [micro, "balance-sheet-audited-micro", "balance-sheet"];
+local body(r) = r.elements[0].elements[0].elements[0].root.content;
+local note(r) =
+    local items = body(r);
+    local table = [i for i in std.range(0, std.length(items) - 1)
+                   if std.objectHas(items[i], "worksheet") && items[i].worksheet == "balance-sheet"][0];
+    items[table + 1].content;
+local loanFacts(r) =
+    local ws = [w for w in r.worksheets if w.id == "director-loan"][0];
+    local rows = { [c.id]: c for c in r.computations };
+    {
+        [r.taxonomy.tags[id]]: [rows[id].period, rows[id].values]
+        for id in ws.computations
+    };
+local original = config(micro, withLoans);
+local customised = original.with_metadata(withLoans)
+    .include_computations([lib.line("fees", "Fees").in_year() + { accounts: ["Income:Fees"] }])
+    .replace_worksheet("profit-and-loss", { id: "profit-and-loss", computations: ["fees"] });
 
 test.suite({
-    testNoNoteWithoutLoans: {
-        local plain = report("balance-sheet-unaudited-micro", metadata),
-        actual: [w.id for w in plain.worksheets if w.id == "director-loan"],
-        expect: [],
+    testAddLoansAfterCustomisingWorksheets: {
+        local final = config(micro, metadata)
+            .insert_worksheet("balance-sheet", { id: "extra", computations: ["turnover"] })
+            .delete_worksheet("cash-flows")
+            .with_metadata(withLoans).report,
+        actual: [
+            w.id for w in final.worksheets
+            if std.member(["extra", "director-loan", "cash-flows"], w.id)
+        ],
+        expect: ["extra", "director-loan"],
+    },
+    testRemovingLoansLeavesNoStaleDisclosure: {
+        local removed = customised.with_metadata(metadata).report,
+        local plain = config(micro, metadata).report,
+        actual: {
+            page: body(removed),
+            worksheets: [w for w in removed.worksheets if w.id == "director-loan"],
+            rows: [c for c in removed.computations if std.startsWith(c.id, "director-loan-")],
+        },
+        expect: { page: body(plain), worksheets: [], rows: [] },
+    },
+    testReplacingTermsAndAmounts: {
+        local updated = withLoans + { directors +: { loans +: {
+            terms: "Repaid with interest at 4%.",
+            advances: { "2020-12-31": 100, "2019-12-31": 200 },
+            repayments: { "2020-12-31": 300, "2019-12-31": 0 },
+        } } },
+        local final = customised.with_metadata(updated).report,
+        local rows = loanFacts(final),
+        actual: [
+            note(final)[2].content.content,
+            rows["uk-direp:AdvancesCreditsMadeInPeriodDirectors"][1],
+            rows["uk-direp:AdvancesCreditsRepaidInPeriodDirectors"][1],
+        ],
+        expect: [updated.directors.loans.terms, updated.directors.loans.advances, updated.directors.loans.repayments],
     },
     testRepaidLoanRemainsBelowBalanceSheet: {
         local disclosure(sheet) =
-            local r = report(sheet, withLoans);
-            local items = body(r);
-            local table = std.find("balance-sheet", [std.get(e, "worksheet") for e in items])[0];
-            local note = items[table + 1].content;
-            local terms = note[2].content;
-            [note[1].worksheet, r.taxonomy.tags[terms.fact], terms.context, terms.content],
-        actual: std.all([
-            disclosure(sheet) == [
+            local r = config(sheet, metadata).with_metadata(withLoans).report;
+            local contents = note(r);
+            local terms = contents[2].content;
+            [contents[1].worksheet, r.taxonomy.tags[terms.fact], terms.context, terms.content],
+        actual: std.map(disclosure, pages),
+        expect: [
+            [
                 "director-loan",
                 "uk-direp:GeneralDescriptionAdvancesCreditsToDirectorsIncludingTermsInterestRates",
                 "report-period",
                 loans.terms,
             ]
-            for sheet in ["balance-sheet", "balance-sheet-audited-micro", "balance-sheet-unaudited-micro"]
-        ]),
-        expect: true,
+            for sheet in pages
+        ],
     },
     testLoanFactsRetainComparativesAndZeroBalance: {
-        local ws = [w for w in micro.worksheets if w.id == "director-loan"][0],
-        local rows = { [c.id]: c for c in micro.computations },
-        actual: {
-            [micro.taxonomy.tags[id]]: [rows[id].period, rows[id].values]
-            for id in ws.computations
-        },
+        actual: loanFacts(config(micro, metadata).with_metadata(withLoans).report),
         expect: {
             "uk-direp:AdvancesCreditsMadeInPeriodDirectors": ["in-year", loans.advances],
             "uk-direp:AdvancesCreditsRepaidInPeriodDirectors": ["in-year", loans.repayments],

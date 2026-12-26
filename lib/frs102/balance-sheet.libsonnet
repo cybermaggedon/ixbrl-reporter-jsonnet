@@ -7,6 +7,7 @@
     element(c):: {
 
 	local elt = self,
+	directorLoanNote:: (import "director-loans.libsonnet")(c).note,
 
 	with_id(id):: self + { id: id },
         with_signature(e):: self + { signature: c.resource(e) },
@@ -44,7 +45,7 @@
                         {
 			    "worksheet": "balance-sheet"
                         }
-		    ] + (import "director-loans.libsonnet")(c).note + [
+		    ] + elt.directorLoanNote + [
                         {
 			    "element": $["balance-sheet-notes-audited-small"]
                         },

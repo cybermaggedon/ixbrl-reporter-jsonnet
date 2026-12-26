@@ -26,45 +26,37 @@
 
 	with_elements(e):: self + { report +: { elements: e } },
 
+	// Resolve the inherited lists on the final report: metadata-dependent
+	// computations and worksheets can change after these builder calls.
 	include_computations(updates)::
             local clib = import "lib/computations.libsonnet";
-	    local comps = clib.update(
-                self.report.computations,
-                updates
-	    );
 	    self + {
 		report +: {
-		    computations: comps
+		    computations: clib.update(super.computations, updates)
 		}
 	    },
 
 	delete_worksheet(id)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .delete(id);
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).delete(id).val
 		}
 	    },
 
 	replace_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .replace(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).replace(id, val).val
 		}
 	    },
 
 	insert_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .insert_after(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).insert_after(id, val).val
 		}
 	    },
 

@@ -130,6 +130,7 @@ The `metadata.jsonnet` file contains all company information:
             "form": "private-limited-company"
         },
         "directors": ["A Smith", "B Jones"],
+        "industry-sector": "j",
         "sic-codes": ["62020"],
         "contact": {
             "name": "Corporate Enquiries",
@@ -165,7 +166,8 @@ The `metadata.jsonnet` file contains all company information:
             { "name": "2022", "start": "2022-01-01", "end": "2022-12-31" }
         ],
         "signed-by": "A Smith",
-        "signing-officer": "director1"
+        "signing-officer": "director1",
+        "directors-report-signing-officer": "director1"
     }
 }
 ```
@@ -202,18 +204,22 @@ The `metadata.jsonnet` file contains all company information:
 
 ### Advances to directors
 
-To disclose advances, add `loans` to the `directors` section of the metadata
-passed to the accounts builder. Omit it when there is nothing to disclose.
-The note appears below the balance sheet in both full and filleted copies,
-including when the loan was repaid before the end of the period.
+Save this example as `loans.jsonnet` and use
+`(import "metadata.jsonnet") + (import "loans.jsonnet")` for the accounts
+metadata. The two columns use the period ends in that metadata. For first
+accounts omit the `previous` binding and entries. Omit `loans` entirely
+when there is nothing to disclose. A loan repaid during the year still
+requires a note, even when the closing balance is zero.
 
 ```jsonnet
 {
+    local current = self.accounting.periods[0].end,
+    local previous = self.accounting.periods[1].end,
     directors +: {
         loans: {
-            advances: { "2020-12-31": 300, "2019-12-31": 200 },
-            repayments: { "2020-12-31": 500, "2019-12-31": 0 },
-            outstanding: { "2020-12-31": 0, "2019-12-31": 200 },
+            advances: { [current]: 300, [previous]: 200 },
+            repayments: { [current]: 500, [previous]: 0 },
+            outstanding: { [current]: 0, [previous]: 200 },
             terms: "The loan was unsecured, bore interest at 3% and was repayable on demand. " +
                    "No amounts were written off or waived.",
         },

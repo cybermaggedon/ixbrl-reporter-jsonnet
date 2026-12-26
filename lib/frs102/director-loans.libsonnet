@@ -1,8 +1,11 @@
 // Aggregate advances to directors. This note discloses existing balances;
 // it does not add them to debtors or change the balance sheet totals.
 function(c)
-local metadata = std.get(c, "metadata", {});
-local loans = std.get(std.get(metadata, "directors", {}), "loans", null);
+local metadata = if std.objectHasAll(c, "metadata") then c.metadata else {};
+local loans =
+    if std.objectHasAll(metadata, "directors") && std.objectHasAll(metadata.directors, "loans")
+    then metadata.directors.loans
+    else null;
 if loans == null then { computations: [], worksheets: [], note: [] } else
 assert std.isString(loans.terms) && loans.terms != "" : "Provide the terms of the director loans";
 

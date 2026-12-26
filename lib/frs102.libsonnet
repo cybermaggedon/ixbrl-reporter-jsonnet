@@ -8,6 +8,24 @@ base + {
 	frs102(c)::
 	    $.config() +
 	    {
+		// A later with_metadata() replaces the construction context, including
+		// when the replacement has no loans. Bind all three outputs together.
+		local config = self,
+		directorLoans:: (import "frs102/director-loans.libsonnet")(
+		    if std.objectHasAll(self, "metadata") then self else c
+		),
+
+		with_elements(pages):: self + {
+		    local note = self.directorLoans.note,
+		    local bind(page) =
+			if std.objectHasAll(page, "directorLoanNote") then
+			    page + { directorLoanNote:: note }
+			else if page.kind == "composite" then
+			    page + { elements: std.map(bind, super.elements) }
+			else page,
+		    report +: { elements: std.map(bind, pages) },
+		},
+
 		report +: {
 		    "accounting-standards": "none",
 		    "accounts-status": "none",
@@ -15,9 +33,8 @@ base + {
 		    "title": "none",
 		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
-		    local loans = (import "frs102/director-loans.libsonnet")(c),
-		    "computations": comps($) + loans.computations,
-		    "worksheets": ws + loans.worksheets,
+		    "computations": comps($) + config.directorLoans.computations,
+		    "worksheets": ws + config.directorLoans.worksheets,
 		},
 
 		with_accounting_standards(val):: self + {
