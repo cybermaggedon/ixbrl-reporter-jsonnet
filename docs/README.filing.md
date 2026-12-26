@@ -370,8 +370,10 @@ through another `//ref` is rejected because its result can depend on
 the order in which the renderer reads the fields.
 A directly included profits page shows the credit beside box 165. Only a
 computed credit for the same start and end dates as `metadata.tax.period`
-counts as box 170. Comparative credits remain separate. If no profits page
-or return credit is present, the helper adds a separate credit page.
+counts as box 170. Use ISO calendar dates (`YYYY-MM-DD`, or `YYYYMMDD`
+on supported renderers). The comparison ignores any time and offset.
+Week dates are not supported. Comparative credits remain separate. If no
+profits page or return credit is present, the helper adds a separate credit page.
 
 The tax worksheet and the box 235 breakdown show interest as an untagged
 subtotal for each accounts period, which may be longer than the return.

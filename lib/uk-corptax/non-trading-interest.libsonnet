@@ -57,12 +57,15 @@ local pathsFor(config, source) =
     [literal(config, path) for path in paths];
 local accounts(config, rows, source) =
     local row = resolve(config, source);
+    // An override can leave fields from the old kind on the row. Follow
+    // only the inputs the renderer reads for the final computation kind.
+    local kind = resolve(config, row.kind);
     if std.isString(row) then accounts(config, rows, rows[row])
-    else if "accounts" in row then pathsFor(config, row.accounts)
-    else if "inputs" in row then
+    else if kind == "line" then pathsFor(config, row.accounts)
+    else if kind == "sum" || kind == "group" then
         std.flatMap(function(input) accounts(config, rows, input), resolve(config, row.inputs))
-    else if "input" in row then accounts(config, rows, row.input)
-    else [];
+    else if kind == "constant" then []
+    else accounts(config, rows, row.input);
 
 // CSV matches any prefix. GnuCash and Piecash only descend at ':' boundaries.
 local overlap(a, b, csv) =
@@ -160,8 +163,16 @@ local requiredInputs(years) = {
     "ct-profit-before-tax-total": ["ct-profit-before-tax-" + fy for fy in years],
     "ct-tax-total": ["ct-tax-" + fy for fy in years],
 };
-local financialYear(date) =
-    std.parseInt(date[:4]) - (if date[5:10] < "04-01" then 1 else 0);
+// Period.load takes the calendar date without converting the time zone.
+// Compare both ISO calendar spellings as YYYYMMDD, including timestamps.
+local calendarDate(value) =
+    local day = if value[4:5] == "-" then std.strReplace(value[:10], "-", "") else value[:8];
+    assert std.length(day) == 8 && [c for c in std.stringChars(day) if c < "0" || c > "9"] == [] :
+        "Use ISO calendar dates (YYYY-MM-DD or YYYYMMDD) for interest periods";
+    day;
+local financialYear(value) =
+    local day = calendarDate(value);
+    std.parseInt(day[:4]) - (if day[4:] < "0401" then 1 else 0);
 local financialYears(config, tax) =
     local period = if "period" in tax then resolve(config, tax.period) else null;
     if std.isObject(period) &&
@@ -200,7 +211,7 @@ local withCredit(context, entries, entry) =
     local dates(path) =
         local period = std.foldl(function(obj, key) read(child(obj, key)),
                                  std.split(path, "."), context);
-        [read(period.start), read(period.end)];
+        [calendarDate(read(period.start)), calendarDate(read(period.end))];
     local returnDates = dates("metadata.tax.period");
     local isReturnCredit(f) =
         read(f.kind) == "computation" && read(f.computation) == credit &&
@@ -226,10 +237,12 @@ local withCredit(context, entries, entry) =
         else 0;
     local children = read(entry.elements);
     assert std.isArray(children) : "Box 170 requires a locally resolvable page list";
-    // Remove the helper's own direct fallback before choosing a new position.
+    // Jsonnet overlays inherit the hidden marker. Keep any edited content,
+    // including comparative credits or unrelated facts on the same page.
     local pages = [
         page for page in children
-        if !std.isObject(page) || !std.objectHasAll(page, "interestFallback")
+        if !(std.isObject(page) && std.objectHasAll(page, "interestFallback") &&
+             page == profitPage.creditPage)
     ];
     local existing = count(pages);
     assert existing <= 1 : "Multiple non-trading interest facts for box 170";

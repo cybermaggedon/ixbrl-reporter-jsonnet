@@ -264,6 +264,32 @@ class NonTradingInterest(unittest.TestCase):
         expr = REPORT.replace('income: ["Income:Sales"]', 'income: ["//ref sales"]')
         self.assert_rejected(expr + 'config' + INTEREST + ' + {sales: "Income"}', "interest accounts")
 
+    def test_income_sum_cannot_hide_interest_behind_stale_accounts(self):
+        # The original income line still has accounts: ["Income:Sales"].
+        # A sum uses its inputs instead, including the second, overlapping line.
+        edit = override("income", '''{kind: "sum", inputs: [
+            {kind: "line", period: "in-year", accounts: ["Income:Sales"]},
+            {kind: "line", period: "in-year", accounts: ["Income:Interest"]},
+        ]}''')
+        for backend in ("csv", "gnucash", "piecash"):
+            with self.subTest(backend=backend):
+                base = 'config.with_accounts_kind("' + backend + '")'
+                self.assert_rejected(REPORT + '(' + base + edit + ')' + INTEREST, "interest accounts")
+
+    def test_only_active_inputs_are_checked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = csv_book(temp, [("Income:Sales", 1000), ("Income:Interest", 98)])
+            edit = override("income", '''{
+                kind: "factor", factor: 1,
+                accounts: ["Income"], inputs: ["bank-interest-received"],
+                input: {kind: "line", period: "in-year", accounts: ["Income:Sales"]},
+            }''')
+            report = render(base + INTEREST + edit)
+            self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], 1000)
+            self.assertEqual(amounts(report, CREDIT), [98])
+            self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], 1098)
+            self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0], Decimal("208.62"))
+
     def test_rejects_unverifiable_interest_sources(self):
         for options in ['.with_non_trading_interest(bank=["//import account.yaml"])',
                         INTEREST + '.with_accounts_kind("//import kind.yaml")']:
@@ -331,6 +357,26 @@ class NonTradingInterest(unittest.TestCase):
                     config.with_elements([main.with_elements(pages + [extra])])
                 ''' % kind + INTEREST)
                 self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+
+    def test_equivalent_dates_do_not_duplicate_the_return_credit(self):
+        template = REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local main = lib.components.composite(c).with_id("report");
+            local table = (import "lib/uk-corptax/profits.libsonnet").creditPage.elements[0];
+            local extra = {kind: "page", elements: [table + {
+                facts: [table.facts[0] + {"period-config": "alternate"}],
+            }]};
+            config.with_elements([main.with_elements(pages + [extra])])
+                .with_non_trading_interest(bank=["Income:Interest"]) + {
+                    alternate: {name: "Same dates", start: "%s", end: "%s"},
+                }
+        '''
+        for start, end in [("2020-01-01T00:00:00", "2020-12-31T00:00:00"),
+                           ("20200101", "20201231")]:
+            with self.subTest(start=start, end=end):
+                report = render(template % (start, end))
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+        self.assert_rejected(template % ("2020-W01-3", "2020-W53-4"), "ISO calendar dates")
 
     def test_box_235_breakdown_does_not_retag_the_credit(self):
         worksheet = '''.replace_worksheet("tax-calculation", {
@@ -412,6 +458,26 @@ class NonTradingInterest(unittest.TestCase):
                 report = render(base + expr)
                 self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
                 self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
+
+    def test_reusing_edited_fallback_preserves_comparative_and_financial_year(self):
+        report = render(REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local main = lib.components.composite(c).with_id("report");
+            local enabled = config.with_elements([main.with_elements(pages[1:])])
+                .with_non_trading_interest(bank=["Income:Interest"]);
+            local items = enabled.report.elements[0].elements;
+            local fallback = items[std.length(items) - 1];
+            local table = fallback.elements[0];
+            local prior = table.facts[0] + {"period-config": "metadata.accounting.periods.1"};
+            local year = lib.components["tax-chargeable"](c).elements[0].facts[0];
+            local edited = fallback + {elements: [table + {facts: [prior, year]}]};
+            enabled.with_elements([main.with_elements(pages + [edited])])
+        ''')
+        self.assertCountEqual(by_period(report, CREDIT), [
+            ("2019-01-01", "2019-12-31", 142),
+            ("2020-01-01", "2020-12-31", 98),
+        ])
+        self.assertEqual(amounts(report, "ct-comp:FinancialYear1CoveredByTheReturn"), [2019])
 
     def test_deferred_entry_with_and_without_named_siblings(self):
         base = REPORT + '''
