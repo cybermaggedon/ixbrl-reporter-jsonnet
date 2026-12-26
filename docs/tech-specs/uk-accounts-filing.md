@@ -236,11 +236,13 @@ and any write-offs or waivers in `terms`; this text is public.
 
 Keep the balance sheet in Jsonnet when adding, updating or removing a loan.
 Use a local `//ref` or the balance sheet's element ID in a composite.
-For a plain ID such as `"balance-sheet-page"`, the builder uses the first
-matching entry in the final `report.elements` list, including replacements
-and additions. The disclosure uses the final metadata.
-It cannot safely revise an external `//import` or a reference supplied only
-at render time. If there is no local balance sheet to update, generation
+Plain IDs such as `"balance-sheet-page"` select the first matching entry
+in the final `report.elements` list, after resolving `//ref` IDs and kinds.
+Negative indexes count from the end: `//ref report.elements.-1` selects
+the last page, including any pages appended later.
+
+The builder cannot safely revise an external `//import` or a reference
+supplied only at render time. If there is no local balance sheet to update, generation
 stops instead of risking an incorrect disclosure. Other pages, such as the
 directors' report, can still be loaded separately.
 

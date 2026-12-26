@@ -71,6 +71,31 @@ test.suite({
         actual: disclosureAndSignature(initial.with_metadata(withLoans).report),
         expect: [loans.terms, ["approved.png"]],
     },
+    testReplacementWithReferencedId: {
+        local initial = plain.with_elements([namedChapter, draftSheet]),
+        local final = initial + {
+            sheetName: approvedSheet.id,
+            report +: { elements: [super.elements[0], approvedSheet.with_id("//ref sheetName")] },
+        },
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testResolvedIdWinsBeforeLiteralDuplicate: {
+        local first = approvedSheet.with_id("//ref sheetName"),
+        local final = plain.with_elements([namedChapter, first, draftSheet]) + { sheetName: approvedSheet.id },
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testReferencedContainerKind: {
+        local entry = namedChapter + { kind: "//ref container.kind" },
+        local initial = plain.with_elements([entry, draftSheet]),
+        local final = initial + {
+            container: { kind: "composite" },
+            report +: { elements: [super.elements[0], approvedSheet] },
+        },
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
     testHtmlBindsElementIdsButNotMatchingText: {
         local html = {
             id: "report", kind: "html",
@@ -85,6 +110,19 @@ test.suite({
         local embedded = items[1].content.element,
         actual: [items[0], disclosureAndSignature({ elements: [chapter.with_elements([embedded])] })],
         expect: ["balance-sheet-page", [loans.terms, ["approved.png"]]],
+    },
+    testNegativeIndexWithoutLoans: {
+        local ref = "//ref report.elements.-1",
+        local report = plain.with_elements([chapter.with_elements([ref]), sheet]).report,
+        actual: report.elements[0].elements,
+        expect: [ref],
+    },
+    testNegativeIndexIncludesAppendedPages: {
+        local entry = chapter.with_elements(["//ref report.elements.-1"]),
+        local initial = plain.with_elements([entry, draftSheet]),
+        local final = initial + { report +: { elements +: [approvedSheet] } },
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
     },
     testSiblingReferenceWithoutLoans: {
         actual: siblings.report.elements[0].elements,

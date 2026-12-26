@@ -7,7 +7,9 @@ local required = note != [] || config.hadDirectorLoans;
 // Match the renderer's dotted //ref paths, including list indices.
 local lookup(value, key) =
     if std.isObject(value) && std.objectHasAll(value, key) then value[key]
-    else if std.isArray(value) then value[std.parseInt(key)]
+    else if std.isArray(value) then
+        local index = std.parseInt(key);
+        value[if index < 0 then std.length(value) + index else index]
     else null;
 local dereference(value) =
     if std.isString(value) && std.startsWith(value, "//ref ") then
@@ -21,7 +23,7 @@ local byId(id, i=0) =
     if !std.isArray(elements) || i == std.length(elements) then null
     else
         local page = dereference(elements[i]);
-        if std.isObject(page) && std.objectHas(page, "id") && page.id == id then page
+        if std.isObject(page) && std.objectHas(page, "id") && dereference(page.id) == id then page
         else byId(id, i + 1) tailstrict;
 
 // A null result means this subtree can keep its original representation.
@@ -49,9 +51,11 @@ local bind(value, seen=[], layout=false) =
         if required || value.directorLoanNote != [] then value + { directorLoanNote:: note }
         else null
     else if !std.objectHasAll(value, "kind") then null
-    else if std.member(["composite", "page"], value.kind) then child("elements", false)
-    else if value.kind == "html" then child("root", true)
-    else null;
+    else
+        local kind = dereference(value.kind);
+        if std.member(["composite", "page"], kind) then child("elements", false)
+        else if kind == "html" then child("root", true)
+        else null;
 
 local bound = bind(pages);
 assert !required || bound != null :
