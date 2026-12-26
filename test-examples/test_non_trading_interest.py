@@ -27,6 +27,7 @@ REPORT = '''
         element: "corptax", accounts_file: "example2.gnucash", accounts_kind: "piecash",
         title: "Non-trading interest",
         elements: [{ element: "composite", id: "report", elements: [
+            { element: "profits" },
             { element: "detailed-profit-and-loss" },
             { element: "tax-calculation" },
         ] }],
@@ -47,7 +48,7 @@ def render(expr):
     return ElementTree.fromstring(xml)
 
 
-def csv_book(folder, entries):
+def csv_book(folder, entries, report=REPORT):
     path = Path(folder) / "ledger.csv"
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)
@@ -55,7 +56,7 @@ def csv_book(folder, entries):
         for n, (account, receipt) in enumerate(entries):
             writer.writerow(["01/06/20", n, "Receipt", account, -Decimal(receipt)])
             writer.writerow(["", "", "", "Bank", receipt])
-    return REPORT + 'config.with_accounts_kind("csv").with_accounts_file(' + json.dumps(str(path)) + ')'
+    return report + 'config.with_accounts_kind("csv").with_accounts_file(' + json.dumps(str(path)) + ')'
 
 
 def override(row, changes):
@@ -70,6 +71,27 @@ def amounts(report, tag):
             for f in report.findall(f".//*[@name='{tag}']")]
 
 
+def by_period(report, tag):
+    values = []
+    for fact in report.findall(f".//*[@name='{tag}']"):
+        ctx = report.find(f".//{{*}}context[@id='{fact.get('contextRef')}']")
+        period = ctx.find("{*}period")
+        values.append((period.findtext("{*}startDate"), period.findtext("{*}endDate"),
+                       Decimal(fact.get("sign", "") + fact.text.replace(",", ""))))
+    return values
+
+
+def without_fy2(expr):
+    return '(' + expr + ''' + { report +: { computations: [
+        if row.id == "ct-tax-total" then row + {inputs: ["ct-tax-fy1"]}
+        else if row.id == "ct-profit-before-tax-total" then row + {inputs: ["ct-profit-before-tax-fy1"]}
+        else row
+        for row in super.computations if !std.member([
+            "ct-profit-before-tax-fy2-raw", "ct-profit-before-tax-fy2", "ct-tax-fy2",
+        ], row.id)
+    ] } })'''
+
+
 class NonTradingInterest(unittest.TestCase):
     def assert_rejected(self, expr, message):
         result = generate(expr)
@@ -78,22 +100,43 @@ class NonTradingInterest(unittest.TestCase):
 
     def test_fractional_interest_preserves_whole_trading_profit(self):
         with tempfile.TemporaryDirectory() as temp:
-            for interest in ("24.06", "24.07"):
-                with self.subTest(interest=interest):
-                    base = csv_book(temp, [("Income:Sales", "1000"), ("Income:Interest", interest)])
+            for sales, interest in [("1000", "24.06"), ("1000", "24.07"), ("16777216", "0.06")]:
+                with self.subTest(sales=sales, interest=interest):
+                    base = csv_book(temp, [("Income:Sales", sales), ("Income:Interest", interest)])
                     report = render(base + INTEREST)
                     self.assertEqual(amounts(report, CREDIT)[0], Decimal(interest))
                     self.assertEqual(amounts(report, ADJUSTMENT)[0], -Decimal(interest))
-                    self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], 1000)
-                    self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], 1024)
-                    self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0], Decimal("194.56"))
+                    taxable = int(sales) + int(Decimal(interest))
+                    self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], int(sales))
+                    self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], taxable)
+                    self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0],
+                                     taxable * Decimal("0.19"))
+
+    def test_fractional_rnd_is_not_rounded_to_pennies(self):
+        report = REPORT.replace("accounts +: {", '''
+            accounts +: { compound_inputs +: { "rnd-qualifying-expenditure": ["salaries"] },
+        ''')
+        with tempfile.TemporaryDirectory() as temp:
+            for interest in ("0", "24.07"):
+                with self.subTest(interest=interest):
+                    base = csv_book(temp, [("Income:Sales", "1000"),
+                                           ("Expenses:Emoluments:Employees", "-100.87"),
+                                           ("Income:Interest", interest)], report)
+                    enabled = render(base + INTEREST)
+                    self.assertEqual(amounts(enabled, "ct-comp:NetTradingProfits")[0], 767)
+                    self.assertEqual(amounts(enabled, "ct-comp:CorporationTaxChargeable")[0],
+                                     Decimal("145.73") if interest == "0" else Decimal("150.29"))
+                    if interest == "0":
+                        plain = render(base)
+                        for tag in ("ct-comp:NetTradingProfits", "ct-comp:CorporationTaxChargeable"):
+                            self.assertEqual(amounts(enabled, tag), amounts(plain, tag))
 
     def test_cancelling_pence_are_not_a_deficit(self):
         with tempfile.TemporaryDirectory() as temp:
             base = csv_book(temp, [("Income:Sales", "1000"), ("Income:Interest", "0.30"),
                                    ("Income:Interest", "-0.10"), ("Income:Interest", "-0.20")])
             report = render(base + INTEREST)
-            self.assertEqual(amounts(report, CREDIT), [])
+            self.assertEqual(amounts(report, CREDIT), [0])
             self.assertEqual(amounts(report, BANK), [])
             self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], 1000)
 
@@ -108,6 +151,7 @@ class NonTradingInterest(unittest.TestCase):
 
     def test_credit_and_adjustment_cannot_be_redefined(self):
         for row, change in [
+            ("net-non-trading-interest", '{ inputs: ["bank-interest-received", "bank-interest-received"] }'),
             (RECEIPTS, '{ inputs: ["bank-interest-received", "bank-interest-received"] }'),
             (DEDUCTION, "{ factor: 1 }"),
             (DEDUCTION, '{ input: "income" }'),
@@ -140,6 +184,74 @@ class NonTradingInterest(unittest.TestCase):
             report = render(base + INTEREST)
             self.assertEqual(amounts(report, CREDIT)[0], 30)
 
+    def test_rejects_deficit_with_published_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for bank, other in [("-10", "0"), ("2", "-12")]:
+                with self.subTest(bank=bank, other=other):
+                    base = csv_book(temp, [("Income:Sales", "1000"), ("Income:Interest", bank),
+                                           ("Income:Refund", other)])
+                    config = generate(base + '.with_non_trading_interest('
+                                      'bank=["Income:Interest"], non_bank=["Income:Refund"])')
+                    config.check_returncode()
+                    path = Path(temp) / "report.json"
+                    path.write_text(config.stdout)
+                    result = subprocess.run(["ixbrl-reporter", path, "report", "ixbrl"],
+                                            capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertRegex(result.stderr, "NaN|below the minimum")
+
+    def test_credit_uses_return_period_with_or_without_tax_worksheet(self):
+        # The book has £142 in August 2019 and £98 in August 2020.
+        base = REPORT.replace('import "test-examples/metadata-ct.jsonnet"', '''
+            (import "test-examples/metadata-ct.jsonnet") + {accounting +: {periods: [
+                {name: "18 months", start: "2019-07-01", end: "2020-12-31"}
+            ]}}
+        ''')
+        for page in ("both", "profits", "worksheet"):
+            with self.subTest(pages=page):
+                template = base
+                if page == "profits":
+                    template = template.replace('{ element: "tax-calculation" },', '')
+                if page == "worksheet":
+                    template = template.replace('{ element: "profits" },', '')
+                report = render(template + "config" + INTEREST)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(by_period(report, BANK), [("2019-07-01", "2020-12-31", 240)])
+                self.assertEqual(amounts(report, ADJUSTMENT), [] if page == "profits" else [-240])
+
+    def test_nested_and_deferred_profit_facts(self):
+        base = REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local chapter = lib.components.composite(c).with_id("report");
+            local group = lib.components.composite(c).with_elements([pages[0]]);
+        '''
+        for layout in ["[group, pages[1], pages[2]]", "['//ref saved.0', pages[1], pages[2]]", "'//ref saved'"]:
+            with self.subTest(layout=layout):
+                expr = "config.with_elements([chapter.with_elements(" + layout + ")])" + INTEREST
+                report = render(base + expr + " + { saved: pages }")
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(len(amounts(report, "ct-comp:AdjustedTradingProfitOfThisPeriod")), 1)
+
+    def test_single_financial_year_does_not_require_fy2(self):
+        template = REPORT.replace('import "test-examples/metadata-ct.jsonnet"', '''
+            local ap = {name: "2020/21", start: "2020-04-01", end: "2021-03-31"};
+            (import "test-examples/metadata-ct.jsonnet") + {
+                accounting +: {periods: [ap]},
+                tax: {period: ap, fy1: ap + {year: "2020"}},
+            }
+        ''')
+        with tempfile.TemporaryDirectory() as temp:
+            base = csv_book(temp, [("Income:Sales", "1000"), ("Income:Interest", "24.07")], template)
+            settings, expr = base.rsplit(";", 1)
+            report = render(settings + ";" + without_fy2(expr) + INTEREST)
+            self.assertEqual(by_period(report, CREDIT), [("2020-04-01", "2021-03-31", Decimal("24.07"))])
+            self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable"), [Decimal("194.56")])
+            self.assertEqual(amounts(report, "ct-comp:FY2TaxAtFirstRate"), [])
+
+    def test_split_financial_year_still_requires_fy2(self):
+        self.assert_rejected(REPORT + without_fy2("config") + INTEREST, "profit computations")
+
     def test_bank_interest_and_comparative(self):
         report = render('import "example-ct/example-ct.jsonnet"')
         self.assertEqual(set(amounts(report, "uk-core:TurnoverRevenue")),
@@ -147,7 +259,7 @@ class NonTradingInterest(unittest.TestCase):
         self.assertEqual(amounts(report, BANK), [98, 142])
         self.assertEqual(amounts(report, OTHER), [])
         self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
-        self.assertEqual(amounts(report, CREDIT), [98, 142])
+        self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
         for tag, kind in [(ADJUSTMENT, "Trade"), (CREDIT, "Company")]:
             for fact in report.findall(f".//*[@name='{tag}']"):
                 ctx = report.find(f".//{{*}}context[@id='{fact.get('contextRef')}']")
@@ -166,17 +278,20 @@ class NonTradingInterest(unittest.TestCase):
         base = REPORT + "config"
         empty = render(base + '.with_non_trading_interest(bank=["Income:Misc"])')
         report = render(base + '.with_non_trading_interest(non_bank=["Income:Interest"])')
-        for tag in (OTHER, BANK, ADJUSTMENT, CREDIT):
+        self.assertEqual(amounts(empty, CREDIT), [0])
+        for tag in (OTHER, BANK, ADJUSTMENT):
             self.assertEqual(amounts(empty, tag), [])
         self.assertEqual(amounts(report, OTHER), [98, 142])
-        self.assertEqual(amounts(report, BANK), [])
+        self.assertEqual(amounts(report, CREDIT), [98])
         for tag in ("uk-core:TurnoverRevenue", "ct-comp:NetTradingProfits"):
             self.assertEqual(amounts(report, tag), amounts(empty, tag))
         for tag in ("uk-core:ProfitLossBeforeTax", "ct-comp:ProfitLossPerAccounts",
                     "ct-comp:TotalProfitsChargeableToCorporationTax"):
-            current = amounts(report, tag)
-            baseline = amounts(empty, tag)
-            self.assertEqual([a - b for a, b in zip(current, baseline)], [98, 142])
+            current = by_period(report, tag)
+            baseline = by_period(empty, tag)
+            self.assertEqual([(a, b) for a, b, _ in current], [(a, b) for a, b, _ in baseline])
+            self.assertEqual({(start, value - old) for (start, _, value), (_, _, old)
+                              in zip(current, baseline)}, {("2020-01-01", 98), ("2019-01-01", 142)})
 
     def test_rejects_double_counted_accounts(self):
         for args in ('bank=["Income:Interest"]',

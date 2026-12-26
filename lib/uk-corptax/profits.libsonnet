@@ -1,11 +1,16 @@
 {
-    element(c):: {
+    element(c, facts=self.facts()):: {
 	"kind": "page",
 	"elements": [
 	    {
 		"kind": "facttable",
 		"title": "Profits and gains",
-		"facts": [
+		"facts": facts,
+	    }
+	]
+    },
+
+    facts(includeInterest=false):: [
 		    {
 			"id": "adjusted-trading-profit-of-this-period",
 			"context": "report-period",
@@ -33,6 +38,17 @@
 			"kind": "computation",
 			"period-config": "metadata.tax.period"
 		    },
+		] + (if includeInterest then [
+		    {
+			"id": "profits-and-gains-from-non-trading-loan-relationships",
+			"computation": "profits-and-gains-from-non-trading-loan-relationships",
+			"context": "report-period",
+			"description": "Non-trading loan relationship profits",
+			"field": "170",
+			"kind": "computation",
+			"period-config": "metadata.tax.period"
+		    },
+		] else []) + [
 		    {
 			"context": "report-period",
 			"description": "Net chargeable gains",
@@ -93,8 +109,5 @@
 			"kind": "computation",
 			"period-config": "metadata.tax.period"
 		    }
-		]
-	    }
-	]
-    }
+    ],
 }

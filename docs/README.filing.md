@@ -351,16 +351,21 @@ GnuCash and Piecash match complete account names and their descendants.
 The DPL shows bank and non-bank interest separately below gross profit.
 The calculation deducts their combined amount from trading profit before
 whole-pound truncation and includes it once as company income (box 170).
-The taxable profit calculations retain penny precision until truncation.
-Keep `profit-loss-per-accounts` linked to `profit-before-tax`, and keep
-the DPL profit and tax adjustment groups visible in their worksheets.
-Remove any manual interest adjustments before enabling this option.
+The profits page reports one box 170 fact for `metadata.tax.period`.
+Include the `profits` page in custom layouts, including deferred page lists.
+For a simple worksheet-only report the helper prepends that page.
+The tax worksheet shows an untagged subtotal for each accounts period,
+which may be longer than the return. A nil return credit is shown as zero.
+The interest lines use pennies; genuine fractions in other adjustments are
+retained until whole-pound truncation. A return contained in one UK financial
+year need not include FY2 calculations.
+Keep `profit-loss-per-accounts` linked to `profit-before-tax` and remove
+manual interest adjustments before enabling this option.
 
-This option supports credits only. It sets `minimum: 0` on the net credit.
-Use an `ixbrl-reporter` version that enforces `minimum` on sums to reject
-deficits before emitting a report. Versions through 1.3.1 ignore it.
-Non-trading deficits, carried-forward losses and other reliefs need
-separate treatment.
+`ixbrl-reporter` 1.3.1 does not enforce `minimum` on sums. A negative net
+credit therefore fails the helper's conversion to integer pence with a
+`cannot convert float NaN to integer` error. Non-trading deficits,
+carried-forward losses and other reliefs need separate treatment.
 
 The FY1/FY2 rows of the CT600 (boxes 335/385) apportion box 315 --
 the total profits chargeable -- so recent library versions point the
@@ -368,7 +373,7 @@ FY apportionment at `total-profits-chargeable-to-corporation-tax`.
 If yours apportions `ct-net-trading-profits`, box 335 will not
 reconcile to box 315 once box 170 income exists.
 
-Check box 170 against the non-trading income in the tax calculation.
+Check box 170 against the net non-trading interest for the return dates.
 
 ## 7. iXBRL dimensions on adjustment facts
 

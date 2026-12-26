@@ -1,5 +1,6 @@
 
 local base = import "base.libsonnet";
+local profits = import "uk-corptax/profits.libsonnet";
 
 base + {
 
@@ -16,7 +17,8 @@ base + {
 			$,
 			if std.objectHas(c, "metadata") then c.metadata else {}
 		    ),
-		    "worksheets": ws
+		    "worksheets": ws,
+		    "profit-facts": profits.facts(),
 		},
 
 		with_non_trading_interest(bank=[], non_bank=[])::
@@ -65,9 +67,9 @@ base + {
 	    local obj = import "uk-corptax/capital-allowances.libsonnet";
 	    obj.element(c),
 
-	"profits"(c)::
-	    local obj = import "uk-corptax/profits.libsonnet";
-	    obj.element(c),
+	// Resolve the table against the final report, including pages which
+	// are nested or supplied by a renderer reference.
+	"profits"(c):: profits.element(c, facts="//ref report.profit-facts"),
 
 	"losses"(c)::
 	    local obj = import "uk-corptax/losses.libsonnet";
