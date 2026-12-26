@@ -40,8 +40,52 @@ local plain = config(micro, metadata);
 local sheet = plain.report.elements[0].elements[0];
 local chapter = lib.components.composite({}).with_id("report").with_elements(["//ref report.elements.1"]);
 local siblings = plain.with_elements([chapter, sheet]);
+local namedChapter = chapter.with_elements(["balance-sheet-page"]);
+local approvedSheet = sheet.with_id("balance-sheet-page") + { signature: "approved.png" };
+local draftSheet = approvedSheet + { signature: "draft.png" };
+local disclosureAndSignature(report) =
+    local items = body(report);
+    local approval = items[std.length(items) - 1].element.root.content;
+    [note(report)[2].content.content, [item.attributes.src for item in approval if item.tag == "img"]];
 
 test.suite({
+    testLoanOnBalanceSheetReferencedById: {
+        local base = plain.with_elements([namedChapter, approvedSheet]),
+        actual: disclosureAndSignature(base.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testReplacedBalanceSheetReferencedById: {
+        local initial = plain.with_elements([namedChapter, draftSheet]),
+        local final = initial + { report +: { elements: [super.elements[0], approvedSheet] } },
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testAppendedBalanceSheetReferencedById: {
+        local initial = plain.with_elements([namedChapter]).with_metadata(withLoans),
+        local final = initial + { report +: { elements +: [approvedSheet] } },
+        actual: disclosureAndSignature(final.report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testFirstMatchingElementIdWins: {
+        local initial = plain.with_elements([namedChapter, approvedSheet, draftSheet]),
+        actual: disclosureAndSignature(initial.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
+    },
+    testHtmlBindsElementIdsButNotMatchingText: {
+        local html = {
+            id: "report", kind: "html",
+            root: { tag: "div", content: [
+                "balance-sheet-page",
+                { tag: "section", content: { element: "balance-sheet-page" } },
+            ] },
+        },
+        local initial = plain.with_elements([html, draftSheet]),
+        local final = initial + { report +: { elements: [super.elements[0], approvedSheet] } },
+        local items = final.with_metadata(withLoans).report.elements[0].root.content,
+        local embedded = items[1].content.element,
+        actual: [items[0], disclosureAndSignature({ elements: [chapter.with_elements([embedded])] })],
+        expect: ["balance-sheet-page", [loans.terms, ["approved.png"]]],
+    },
     testSiblingReferenceWithoutLoans: {
         actual: siblings.report.elements[0].elements,
         expect: ["//ref report.elements.1"],
@@ -51,14 +95,12 @@ test.suite({
         expect: body(original.report),
     },
     testSiblingReferenceUsesApprovedSignature: {
-        local draft = plain.with_elements([chapter, sheet + { signature: "draft.png" }]),
-        local approved = draft + { report +: {
+        local initial = plain.with_elements([chapter, draftSheet]),
+        local final = initial + { report +: {
             elements: [super.elements[0], super.elements[1] + { signature: "approved.png" }],
         } },
-        local items = body(approved.with_metadata(withLoans).report),
-        local approval = items[std.length(items) - 1].element.root.content,
-        actual: [item.attributes.src for item in approval if item.tag == "img"],
-        expect: ["approved.png"],
+        actual: disclosureAndSignature(final.with_metadata(withLoans).report),
+        expect: [loans.terms, ["approved.png"]],
     },
     testSiblingReferenceToAppendedBalanceSheet: {
         local draft = plain.with_elements([chapter]),

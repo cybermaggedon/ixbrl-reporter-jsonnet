@@ -235,8 +235,10 @@ The note does not change the balance sheet. Give the actual rates, conditions
 and any write-offs or waivers in `terms`; this text is public.
 
 Keep the balance sheet in Jsonnet when adding, updating or removing a loan.
-`//ref pages` can point to pages built in the same configuration, including
-those under a composite. The builder applies the final metadata to them.
+Use a local `//ref` or the balance sheet's element ID in a composite.
+For a plain ID such as `"balance-sheet-page"`, the builder uses the first
+matching entry in the final `report.elements` list, including replacements
+and additions. The disclosure uses the final metadata.
 It cannot safely revise an external `//import` or a reference supplied only
 at render time. If there is no local balance sheet to update, generation
 stops instead of risking an incorrect disclosure. Other pages, such as the
