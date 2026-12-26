@@ -35,6 +35,34 @@ test.suite({
         expect: "12345678"
     },
 
+    testPublicCopyExcludesPrivateMetadata: {
+        local business = config.metadata.business,
+        actual: {
+            tax: std.objectHas(config.metadata, "tax"),
+            vat: std.objectHas(business, "vat-registration"),
+            website: std.objectHas(business, "website"),
+            contact: std.objectFields(business.contact),
+        },
+        expect: {
+            tax: false,
+            vat: false,
+            website: false,
+            contact: ["address", "country", "location", "postcode"],
+        },
+    },
+
+    testExternalMetadataIsRedactedAtRenderTime: {
+        local external = config.with_metadata("//import test/metadata.yaml"),
+        local ids = external.report.taxonomy["document-metadata"],
+        actual: [
+            external.metadata,
+            std.member(ids, "contact-email"),
+            std.member(ids, "vat-registration"),
+            std.member(ids, "company-name"),
+        ],
+        expect: ["//import test/metadata.yaml", false, false, true],
+    },
+
     // Test accounting dates are logical
     testAccountingDatesValid: {
         local balance_date = config.metadata.accounting["balance-sheet-date"],

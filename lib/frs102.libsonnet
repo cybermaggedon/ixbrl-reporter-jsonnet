@@ -1,6 +1,37 @@
 
 local base = import "base.libsonnet";
 
+// A filleted copy is public. Keep the registered office, not the
+// correspondence details or any tax data shared with another report.
+local filletedMetadata(m) =
+    local contact = if std.objectHasAll(m.business, "contact") then m.business.contact else {};
+    m + {
+        tax:: null,
+        business +: {
+            "vat-registration":: null,
+            website:: null,
+            contact: {
+                [key]: contact[key]
+                for key in ["address", "location", "postcode", "country"]
+                if std.objectHas(contact, key)
+            },
+        },
+    };
+
+// Report-only templates can load their metadata separately at render time.
+// Do not ask the renderer to emit private facts even if it has the values.
+local filletedTaxonomy(tx) =
+    local private = [
+        "vat-registration", "contact-name", "contact-county", "contact-email",
+        "contact-phone-country", "contact-phone-area", "contact-phone-number",
+        "website-url", "website-description",
+    ];
+    tx + {
+        "document-metadata": [id for id in tx["document-metadata"] if !std.member(private, id)],
+        metadata: [fact for fact in tx.metadata if !std.member(private, fact.id)],
+        contexts: [ctx for ctx in tx.contexts if ctx.id != "phone" && ctx.id != "website"],
+    };
+
 base + {
 
     components:: {
@@ -17,6 +48,11 @@ base + {
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
 		    "computations": comps($),
 		    "worksheets": ws,
+		},
+
+		with_metadata(m):: self + {
+		    metadata: if std.isObject(m) && self.report["accounts-type"] == "filleted-accounts"
+			then filletedMetadata(m) else m,
 		},
 
 		with_accounting_standards(val):: self + {
@@ -110,9 +146,9 @@ base + {
 
     taxonomy(t):: {
 	report +: {
-	    taxonomy: {
-		"frs102": import "taxonomy/frs102.jsonnet"
-	    }[t]
+	    local tx = { "frs102": import "taxonomy/frs102.jsonnet" }[t],
+	    taxonomy: if self["accounts-type"] == "filleted-accounts"
+		then filletedTaxonomy(tx) else tx,
 	}
     },
 
