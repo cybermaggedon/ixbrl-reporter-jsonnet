@@ -34,6 +34,14 @@ test.suite({
         },
     },
 
+    testExternalMetadataKeepsComparativeContexts: {
+        local first = { accounting: { periods: [{ end: "2020-12-31" }] } },
+        local external = frs102.components.frs102({ metadata: first })
+            .with_metadata("//import test/metadata.yaml"),
+        actual: employeeFacts(external.report).periods,
+        expect: ["metadata.accounting.periods.0", "metadata.accounting.periods.1"],
+    },
+
     testFrs102LibraryLoads: {
         actual: std.type(frs102),
         expect: "object"
