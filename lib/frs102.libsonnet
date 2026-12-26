@@ -16,10 +16,15 @@ base + {
 		),
 
 		hadDirectorLoans:: false,
-		with_elements(pages):: self + {
-		    local final = self,
+		with_elements(e):: self + {
+		    // Resolve sibling references after all page edits, without
+		    // re-entering this binding pass through report.elements.
+		    local source = self + { report +: { bindDirectorLoans:: false } },
 		    report +: {
-			elements: (import "frs102/bind-director-loans.libsonnet")(final, pages),
+			bindDirectorLoans:: true,
+			elements: if self.bindDirectorLoans
+			          then (import "frs102/bind-director-loans.libsonnet")(source, e)
+			          else e,
 		    },
 		},
 

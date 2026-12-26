@@ -36,12 +36,10 @@ local original = config(micro, withLoans);
 local customised = original.with_metadata(withLoans)
     .include_computations([lib.line("fees", "Fees").in_year() + { accounts: ["Income:Fees"] }])
     .replace_worksheet("profit-and-loss", { id: "profit-and-loss", computations: ["fees"] });
-local siblings =
-    local plain = config(micro, metadata);
-    plain.with_elements([
-        lib.components.composite({}).with_id("report").with_elements(["//ref report.elements.1"]),
-        plain.report.elements[0].elements[0],
-    ]);
+local plain = config(micro, metadata);
+local sheet = plain.report.elements[0].elements[0];
+local chapter = lib.components.composite({}).with_id("report").with_elements(["//ref report.elements.1"]);
+local siblings = plain.with_elements([chapter, sheet]);
 
 test.suite({
     testSiblingReferenceWithoutLoans: {
@@ -52,8 +50,28 @@ test.suite({
         actual: body(siblings.with_metadata(withLoans).report),
         expect: body(original.report),
     },
+    testSiblingReferenceUsesApprovedSignature: {
+        local draft = plain.with_elements([chapter, sheet + { signature: "draft.png" }]),
+        local approved = draft + { report +: {
+            elements: [super.elements[0], super.elements[1] + { signature: "approved.png" }],
+        } },
+        local items = body(approved.with_metadata(withLoans).report),
+        local approval = items[std.length(items) - 1].element.root.content,
+        actual: [item.attributes.src for item in approval if item.tag == "img"],
+        expect: ["approved.png"],
+    },
+    testSiblingReferenceToAppendedBalanceSheet: {
+        local draft = plain.with_elements([chapter]),
+        local appended = draft + { report +: { elements +: [sheet] } },
+        actual: body(appended.with_metadata(withLoans).report),
+        expect: body(original.report),
+    },
+    testNamedElementsArgument: {
+        local final = plain.with_elements(e=[chapter, sheet]).with_metadata(withLoans),
+        actual: body(final.report),
+        expect: body(original.report),
+    },
     testWholePageListsCanBeDeferred: {
-        local plain = config(micro, metadata),
         local refs = ["//ref pages", "//import test/pages.yaml"],
         local composite = lib.components.composite({}),
         actual: [
@@ -73,7 +91,6 @@ test.suite({
         expect: "Interest at 5%.",
     },
     testAddLoansToReferencedPages: {
-        local plain = config(micro, metadata),
         local ref = plain.with_elements("//ref pages").with_metadata(withLoans)
                     + { pages: plain.report.elements },
         actual: body(ref.report),
@@ -87,7 +104,6 @@ test.suite({
         expect: body(config(micro, metadata).report),
     },
     testReferencedIndividualBalanceSheet: {
-        local plain = config(micro, metadata),
         local ref = plain.with_elements([{
             kind: "composite", elements: ["//ref saved.0"],
         }]) + { saved: plain.report.elements[0].elements },
