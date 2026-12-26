@@ -1,5 +1,28 @@
 {
+    local interest = {
+        id: "profits-and-gains-from-non-trading-loan-relationships",
+        computation: "profits-and-gains-from-non-trading-loan-relationships",
+        context: "report-period",
+        description: "Non-trading loan relationship profits",
+        field: "170",
+        kind: "computation",
+        "period-config": "metadata.tax.period",
+    },
+    creditPage:: {
+        kind: "page",
+        elements: [{ kind: "facttable", title: "Non-trading income", facts: [interest] }],
+    },
     element(c, facts=self.facts()):: {
+        // Keep the caller's fact array (including custom labels) intact.
+        withInterest():: self + {
+            local table = super.elements[0],
+            local rows = [f for f in table.facts if f.field != "170"],
+            local pos = std.find("165", [f.field for f in rows]),
+            local index = if pos == [] then std.length(rows) else pos[0] + 1,
+            elements: [table + {
+                facts: rows[:index] + [interest] + rows[index:],
+            }] + super.elements[1:],
+        },
 	"kind": "page",
 	"elements": [
 	    {
@@ -38,17 +61,7 @@
 			"kind": "computation",
 			"period-config": "metadata.tax.period"
 		    },
-		] + (if includeInterest then [
-		    {
-			"id": "profits-and-gains-from-non-trading-loan-relationships",
-			"computation": "profits-and-gains-from-non-trading-loan-relationships",
-			"context": "report-period",
-			"description": "Non-trading loan relationship profits",
-			"field": "170",
-			"kind": "computation",
-			"period-config": "metadata.tax.period"
-		    },
-		] else []) + [
+		] + (if includeInterest then [interest] else []) + [
 		    {
 			"context": "report-period",
 			"description": "Net chargeable gains",

@@ -8,24 +8,20 @@ local net = "net-non-trading-interest";
 local summary = "non-trading-interest-subtotal";
 local computations = config.report.computations;
 local pbt = "profit-before-tax";
+local perAccounts = "profit-loss-per-accounts";
 local trade = "ct-trading-profits-raw";
+local subtotal = "ct-trading-subtotal";
 local profits = "profits-before-other-deductions-and-reliefs";
 local ttp = "total-profits-chargeable-to-corporation-tax";
 
 // Normalise receipts to pennies. Do not round profit to pennies: other
 // adjustments, notably R&D, can legitimately contain fractions of a penny.
-local nearest(input, scale) = {
-    kind: "factor", factor: 1 / scale,
+local money(input) = {
+    kind: "factor", factor: 0.01,
     input: {
         kind: "round", direction: "nearest",
-        input: { kind: "factor", factor: scale, input: input },
+        input: { kind: "factor", factor: 100, input: input },
     },
-};
-// (1000 + 24.07) - 24.07 lands one float below 1000. Allow one
-// binary64 relative rounding step before truncation, not a fixed currency
-// increment: the gap between adjacent floats grows with the amount.
-local beforeTruncation(input) = {
-    kind: "factor", factor: 1 + std.pow(2, -52), input: input,
 };
 local wholePounds = {
     "ct-trading-profits": "ct-trading-profits-if-pos",
@@ -49,7 +45,7 @@ local overlap(a, b, csv) =
 local interest(id, label, paths) =
     if paths == [] then [] else [
         lib.computation(id, label).in_year().suppress_if_zero()
-        + nearest({ kind: "line", period: "in-year", accounts: paths }, 100),
+        + money({ kind: "line", period: "in-year", accounts: paths }),
     ];
 local lines =
     interest("bank-interest-received", "Bank interest receivable", bank)
@@ -65,11 +61,11 @@ local extra = lines + [
     // an undefined amount to the integer-pence conversion, which rejects it
     // before the renderer can emit a negative credit or reduce box 315.
     lib.computation(credit, "Non-trading interest income").in_year()
-        .segment("business-type", "company") + nearest({
+        .segment("business-type", "company") + money({
             kind: "compare", comparison: "greater-or-equal", value: 0,
             "if-false": "NaN",
             input: net,
-        }, 100),
+        }),
     // The worksheet is a breakdown of the accounts, not the return. Only
     // the profits table should emit the tax-period tag for box 170.
     lib.sum(summary, "Non-trading interest income").in_year().suppress_if_zero()
@@ -81,21 +77,46 @@ local extra = lines + [
         .segment("loss-reform", "post-loss-reform")
         .segment("territory", "uk") + { input: credit },
 ];
-local interestRows = [row.id for row in extra];
+local interestRows = [row.id for row in extra] + [subtotal];
 assert [row.id for row in computations if std.member(interestRows, row.id)] == [] :
     "Non-trading loan relationship credits are already configured";
 local additions = {
     [pbt]: ids,
-    [trade]: [adjustment],
     [profits]: [credit],
 };
+
+// The worksheet reconciles accounting profit to trading profit by deducting
+// interest. Do not use that subtraction to calculate tax: cancellation can
+// lose a whole pound at truncation. Replay just the original three sums in
+// the same order, sharing the underlying sales, costs and adjustment rows.
+local tradingInputs(rows) =
+    local tradingPbt = { kind: "sum", inputs: [
+        item for item in rows[pbt].inputs if !std.member(ids, item)
+    ] };
+    local tradingAccounts = { kind: "sum", inputs: [
+        if item == pbt then tradingPbt else item for item in rows[perAccounts].inputs
+    ] };
+    [
+        if item == perAccounts then tradingAccounts else item
+        for item in rows[trade].inputs if item != adjustment
+    ];
+local base = { [row.id]: row for row in computations };
+local tradingSubtotal = lib.sum(subtotal, "Trading result excluding interest").in_year()
+    + { inputs: tradingInputs(base) };
+local comparisons = ["ct-trading-profits-if-pos", "ct-trading-profits-if-neg"];
+local extend(row) =
+    if row.id == trade then [row + { inputs +: [adjustment] }, tradingSubtotal]
+    else if row.id in additions then [row + { inputs +: additions[row.id] }]
+    else if std.member(comparisons, row.id) then [row + { input: subtotal }]
+    else [row];
+
 // Follow the split through the trade and company totals. Additional expenses,
 // adjustments and reliefs are allowed, but must not re-use the interest.
 local requiredInputs(years) = {
     [pbt]: ids,
     "profit-after-tax": [pbt],
-    "profit-loss-per-accounts": [pbt],
-    [trade]: ["profit-loss-per-accounts", adjustment],
+    [perAccounts]: [pbt],
+    [trade]: [perAccounts, adjustment],
     "ct-net-trading-profits": ["ct-trading-profits"],
     [profits]: ["ct-net-trading-profits", credit],
     "profits-before-charges-and-group-relief": [profits],
@@ -128,24 +149,51 @@ local addSummary(sheet) =
     local split = if pos == [] then std.length(sheet.computations) else pos[0];
     sheet + { computations: super.computations[:split] + [summary] + super.computations[split:] };
 
-// The short form has only worksheet pages. Add a profits page there,
-// but never infer that a referenced or nested page is missing.
-local worksheetPage(page) =
-    std.isObject(page) && "kind" in page && page.kind == "page" &&
-    std.isArray(page.elements) && std.length(page.elements) == 1 &&
-    std.isObject(page.elements[0]) && page.elements[0].kind == "worksheet";
-local withProfits(element) =
-    if std.isObject(element) && "kind" in element && element.kind == "composite" &&
-       std.isArray(element.elements) && element.elements != [] &&
-       std.length(std.filter(worksheetPage, element.elements)) == std.length(element.elements)
-    then element + { elements: [lib.components.profits({})] + super.elements }
-    else element;
+// Only the entry point owns box 170. Other top-level elements can be
+// referenced by name from it; never inject a second credit into them.
+local profitPage = import "profits.libsonnet";
+local withCredit(entry) =
+    local pages = entry.elements;
+    local direct = if std.isArray(pages) then [
+        i for i in std.range(0, std.length(pages) - 1)
+        if std.isObject(pages[i]) && std.objectHasAll(pages[i], "withInterest")
+    ] else [];
+    if direct != [] then
+        local i = direct[0];
+        entry + { elements: pages[:i] + [pages[i].withInterest()] + pages[i+1:] }
+    else
+        // Do not expand references or inject a whole second profits page
+        // when the original lives in a nested or deferred layout.
+        local children = if std.isArray(pages) then pages else [{ kind: "composite", elements: pages }];
+        entry + { elements: children + [profitPage.creditPage] };
+local attach(config, source) =
+    // The root list itself can be stored under another configuration key.
+    // Keep its named siblings at the top level for the renderer to resolve.
+    local elements =
+        if std.isString(source) && std.startsWith(source, "//ref ") then
+            std.foldl(function(obj, key)
+                if std.isArray(obj) then
+                    local i = std.parseInt(key);
+                    obj[if i < 0 then std.length(obj) + i else i]
+                else obj[key], std.split(source[6:], "."), config)
+        else source;
+    assert std.isArray(elements) :
+        "Box 170 requires a local report entry point; defer the composite's pages instead";
+    local roots = [
+        i for i in std.range(0, std.length(elements) - 1)
+        if std.isObject(elements[i]) && "id" in elements[i] && elements[i].id == "report"
+    ];
+    assert std.length(roots) == 1 || std.length(elements) == 1 :
+        "Non-trading interest requires a single report entry point";
+    local index = if roots == [] then 0 else roots[0];
+    elements[:index] + [withCredit(elements[index])] + elements[index+1:];
 
 config
 .include_tags({
     "bank-interest-received": "dpl:BankInterestSimilarIncomeReceivable",
     "non-bank-interest-received": "dpl:Non-bankInterestSimilarIncomeReceivable",
 }) + {
+    local final = self,
     local csv = "accounts" in self && "kind" in self.accounts && self.accounts.kind == "csv",
     local tax = if "metadata" in self && std.isObject(self.metadata) && "tax" in self.metadata
                 then self.metadata.tax else {},
@@ -166,14 +214,15 @@ config
         // These checks see the final definitions, even after further updates.
         assert broken == [] :
             "Non-trading interest: check inputs to profit computations: " + std.join(", ", broken),
-        assert rows["ct-trading-profits-if-pos"].kind == "compare" &&
+        assert rows[subtotal] == tradingSubtotal &&
+               [id for id in comparisons if rows[id].kind != "compare" || rows[id].input != subtotal] == [] &&
                rows["ct-trading-profits-if-pos"].comparison == "greater" &&
-               rows["ct-trading-profits-if-pos"].input == trade :
-            "Trading profit must use the adjusted trade result",
+               rows["ct-trading-profits-if-neg"].comparison == "less" :
+            "Trading profits and losses must use the interest-free subtotal",
         assert [id for id in std.objectFields(wholePounds)
                 if rows[id].kind != "round" || rows[id].direction != "down" ||
-                   rows[id].input != beforeTruncation(wholePounds[id])] == [] :
-            "Non-trading interest requires noise correction before whole-pound truncation",
+                   rows[id].input != wholePounds[id]] == [] :
+            "Truncate trading and chargeable profits to whole pounds",
         assert [fy for fy in years
                 if rows["ct-profit-before-tax-" + fy + "-raw"].input != ttp ||
                    rows["ct-profit-before-tax-" + fy].input != "ct-profit-before-tax-" + fy + "-raw" ||
@@ -190,18 +239,11 @@ config
                 if std.length([b for b in paths if overlap(a, b, csv)]) != 1] == [] :
             "Exclude overlapping interest accounts from turnover and other profit lines",
 
-        "profit-facts": (import "profits.libsonnet").facts(includeInterest=true),
-        elements: if std.isArray(super.elements) then std.map(withProfits, super.elements)
-                  else super.elements,
+        elements: attach(final, super.elements),
         worksheets: [
             if sheet.id == "tax-calculation" then addSummary(sheet) else sheet
             for sheet in super.worksheets
         ],
-        computations: extra + [
-            if row.id in additions then row + { inputs +: additions[row.id] }
-            else if row.id in wholePounds then row + { input: beforeTruncation(super.input) }
-            else row
-            for row in computations
-        ],
+        computations: extra + std.flatMap(extend, computations),
     },
 }

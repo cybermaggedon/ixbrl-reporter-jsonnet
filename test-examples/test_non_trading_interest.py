@@ -98,16 +98,27 @@ class NonTradingInterest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(message, result.stderr)
 
-    def test_fractional_interest_preserves_whole_trading_profit(self):
+    def test_interest_does_not_change_the_trading_subtotal(self):
+        # Calculate the trade independently even when AIA leaves a small
+        # balance, or interest is much larger than the trade.
+        cases = [
+            (1000, "24.06", 0), (1000, "24.07", 0), (16777216, "0.06", 0),
+            (1000, "24.07", 990), (100, "412.03", 0), (1500, "569.57", 0),
+        ]
         with tempfile.TemporaryDirectory() as temp:
-            for sales, interest in [("1000", "24.06"), ("1000", "24.07"), ("16777216", "0.06")]:
-                with self.subTest(sales=sales, interest=interest):
-                    base = csv_book(temp, [("Income:Sales", sales), ("Income:Interest", interest)])
-                    report = render(base + INTEREST)
-                    self.assertEqual(amounts(report, CREDIT)[0], Decimal(interest))
+            for sales, interest, aia in cases:
+                with self.subTest(sales=sales, interest=interest, aia=aia):
+                    entries = [("Income:Sales", sales), ("Income:Interest", interest)]
+                    if aia:
+                        entries.append(("Assets:Capital Equipment:Computer Equipment", -aia))
+                    report = render(csv_book(temp, entries) + INTEREST)
+                    self.assertEqual(amounts(report, CREDIT), [Decimal(interest)])
                     self.assertEqual(amounts(report, ADJUSTMENT)[0], -Decimal(interest))
-                    taxable = int(sales) + int(Decimal(interest))
-                    self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], int(sales))
+                    self.assertEqual(amounts(report, "ct-comp:ProfitLossPerAccounts")[0],
+                                     sales + Decimal(interest))
+                    trade = sales - aia
+                    taxable = trade + int(Decimal(interest))
+                    self.assertEqual(amounts(report, "ct-comp:NetTradingProfits")[0], trade)
                     self.assertEqual(amounts(report, "ct-comp:TotalProfitsChargeableToCorporationTax")[0], taxable)
                     self.assertEqual(amounts(report, "ct-comp:CorporationTaxChargeable")[0],
                                      taxable * Decimal("0.19"))
@@ -219,6 +230,54 @@ class NonTradingInterest(unittest.TestCase):
                 self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
                 self.assertEqual(by_period(report, BANK), [("2019-07-01", "2020-12-31", 240)])
                 self.assertEqual(amounts(report, ADJUSTMENT), [] if page == "profits" else [-240])
+
+    def test_profit_facts_are_editable_without_opting_in(self):
+        report = render(REPORT + '''
+            local profits = lib.components.profits(c);
+            local table = profits.elements[0];
+            local edited = table + { facts: [
+                if f.field == "165" then f + {description: "Trading subtotal"} else f
+                for f in table.facts
+            ] };
+            config.with_elements([lib.components.composite(c).with_id("report")
+                .with_elements([profits + {elements: [edited]}])])
+        ''')
+        self.assertIn("Trading subtotal", "".join(report.itertext()))
+        self.assertEqual(amounts(report, CREDIT), [])
+
+    def test_direct_profits_and_named_worksheet_composites(self):
+        base = REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local section = lib.components.composite(c).with_id("worksheets")
+                .with_elements(pages[1:]);
+            local direct = (import "lib/uk-corptax/profits.libsonnet").element(c);
+            local main = lib.components.composite(c).with_id("report");
+        '''
+        for layout in [
+            '[main.with_elements([direct] + pages[1:])]',
+            '[main.with_elements([pages[0], "worksheets"]), section]',
+            '[section, main.with_elements([direct, "worksheets"])]',
+            '[main.with_elements(["worksheets"]), section]',
+        ]:
+            with self.subTest(layout=layout):
+                report = render(base + "config.with_elements(" + layout + ")" + INTEREST)
+                self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+                self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
+
+    def test_deferred_entry_list_retains_named_sections(self):
+        report = render(REPORT + '''
+            local pages = config.report.elements[0].elements;
+            local group = lib.components.composite(c);
+            config.with_elements("//ref layout.pages")
+                .with_non_trading_interest(bank=["Income:Interest"]) + {
+                    layout: { pages: [
+                        group.with_id("report").with_elements([pages[0], "worksheets"]),
+                        group.with_id("worksheets").with_elements(pages[1:]),
+                    ] },
+                }
+        ''')
+        self.assertEqual(by_period(report, CREDIT), [("2020-01-01", "2020-12-31", 98)])
+        self.assertEqual(amounts(report, ADJUSTMENT), [-98, -142])
 
     def test_nested_and_deferred_profit_facts(self):
         base = REPORT + '''

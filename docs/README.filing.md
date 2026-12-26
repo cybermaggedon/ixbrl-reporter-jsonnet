@@ -349,11 +349,15 @@ CSV matches raw prefixes, so `Income:Interest` also reads
 GnuCash and Piecash match complete account names and their descendants.
 
 The DPL shows bank and non-bank interest separately below gross profit.
-The calculation deducts their combined amount from trading profit before
-whole-pound truncation and includes it once as company income (box 170).
-The profits page reports one box 170 fact for `metadata.tax.period`.
-Include the `profits` page in custom layouts, including deferred page lists.
-For a simple worksheet-only report the helper prepends that page.
+The tax worksheet reconciles accounting profit by deducting the interest.
+Taxable trading profit and loss are calculated independently, using the
+original trading inputs and adjustments before whole-pound truncation.
+Interest is then included once in company income (box 170).
+
+The helper adds box 170 to the `report` entry point, not to named sections
+referenced by it. A directly included profits page shows it beside box 165.
+Worksheet-only, nested and deferred layouts get a separate credit page.
+In either case the credit covers `metadata.tax.period`.
 The tax worksheet shows an untagged subtotal for each accounts period,
 which may be longer than the return. A nil return credit is shown as zero.
 The interest lines use pennies; genuine fractions in other adjustments are
