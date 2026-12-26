@@ -2,6 +2,9 @@
 
     line_inputs +: {
 
+	// Interest is reported separately from turnover.
+	income: ["Income:Sales", "Income:Misc"],
+
 	// Add the input to the 'entertainment' computation
 	entertainment: [
 	    "Expenses:Entertainment",

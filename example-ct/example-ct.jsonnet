@@ -179,7 +179,8 @@ local accts = {
         // Sign-reversal configuration for custom fields
 	.include_sign_reverse({
 	    "shipping": true,
-	}),
+	})
+	.with_non_trading_interest(bank=["Income:Interest"]),
 
 };
 

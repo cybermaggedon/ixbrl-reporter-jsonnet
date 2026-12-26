@@ -205,6 +205,7 @@ These display detailed computation breakdowns:
 | 155 | `ct-trading-profits` |
 | 160/285 | `ct-trading-losses-brought-forward` |
 | 165 | `ct-net-trading-profits` |
+| 170 | `profits-and-gains-from-non-trading-loan-relationships` (when [non-trading interest](../README.filing.md#6-non-trade-income-bank-interest-and-ct600-box-170) is enabled) |
 | 235 | `profits-before-other-deductions-and-reliefs` |
 | 300 | `profits-before-charges-and-group-relief` |
 | 315 | `total-profits-chargeable-to-corporation-tax` |

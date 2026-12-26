@@ -142,7 +142,6 @@ local accts = {
 	    "main-income": "dpl:DescriptionActivity",
 	    "capital-gains": "dpl:DescriptionActivity",
 	    "gifts-received": "dpl:DescriptionActivity",
-	    "interest-income": "dpl:DescriptionActivity",
 	    "dividends": "dpl:DescriptionActivity",
 	    "taxes": "dpl:DescriptionActivity",
 	})
@@ -168,7 +167,6 @@ local accts = {
             "main-income": "uk-core:TurnoverRevenue",
             "capital-gains": "uk-core:GainLossOnDisposalsPropertyPlantEquipment",
             "gifts-received": "uk-core:TurnoverRevenue",
-            "interest-income": "uk-core:TurnoverRevenue",
             "dividends": "uk-core:TurnoverRevenue",
             "entertaining": "dpl:ClientEntertainingCosts",
             "bad-debts": "dpl:BadDebtsImpairmentLosses",
@@ -196,7 +194,8 @@ local accts = {
             "taxes": true,
             "vehicle": true,
             "property-costs": true,
-	}),
+	})
+	.with_non_trading_interest(bank=["Revenue:Interest Income"]),
 
 };
 

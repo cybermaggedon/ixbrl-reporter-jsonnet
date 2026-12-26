@@ -37,6 +37,10 @@ The example demonstrates common corporation tax adjustments:
 - **Entertainment expenses** - Added back as non-deductible
 - **Depreciation** - Added back (replaced by capital allowances)
 - **Shipping costs** - Properly categorized for DPL reporting
+- **Non-trading interest** — `Income:Interest` is excluded from turnover,
+  included in profit before tax and taxed once as non-trading income.
+  See [the interest mapping guide](../docs/README.filing.md#6-non-trade-income-bank-interest-and-ct600-box-170)
+  for bank and non-bank accounts.
 
 ### iXBRL Taxonomy Compliance
 - **CT-COMP taxonomy** - Corporation tax computations
