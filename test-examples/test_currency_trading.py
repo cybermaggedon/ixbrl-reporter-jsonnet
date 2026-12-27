@@ -1,5 +1,6 @@
 """Compare exchange rates, operating flows and actual cash on a copy of the sample book."""
 
+import copy
 import json
 import shutil
 import subprocess
@@ -27,7 +28,8 @@ REPORTS = '''
             {element: "detailed-profit-and-loss"}, {element: "tax-calculation"},
         ]}],
     }, c).with_metadata(c.metadata);
-    [accounts, accounts.with_currency_trading(), tax, tax.with_currency_trading()]
+    local micro = (import "test-examples/unaud-micro.jsonnet").with_accounts_file("book.gnucash");
+    [accounts, accounts.with_currency_trading(), tax, tax.with_currency_trading(), micro.with_currency_trading()]
 '''
 
 
@@ -64,6 +66,20 @@ class CurrencyTrading(unittest.TestCase):
     def prepare(self, config):
         return subprocess.run([sys.executable, str(Path("prepare-currency-trading.py").resolve())],
                               input=json.dumps(config), cwd=self.folder, capture_output=True, text=True)
+
+    def assert_rejected(self, config, message):
+        result = self.prepare(config)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(message, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def render(self, config):
+        prepared = self.prepare(config)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        (self.folder / "prepared.json").write_text(prepared.stdout)
+        return ElementTree.fromstring(subprocess.check_output(
+            ["ixbrl-reporter", "prepared.json", "report", "ixbrl"], cwd=self.folder
+        ))
 
     def results(self):
         configs = []
@@ -140,6 +156,92 @@ class CurrencyTrading(unittest.TestCase):
                                plain["trade-and-other-receivables"].value, -7)
         self.assertAlmostEqual(accounts["cash-at-end-of-year"].value, accounts["bank"].value)
 
+    def check_spent_dollars(self, kind, parent):
+        self.add_fx(cash=True)
+        with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
+            usd = book.commodities(mnemonic="USD")
+            destination = piecash.Account("USD transfer", kind, usd, parent=book.accounts(name=parent))
+            # Spending the full USD balance in USD creates no new trading split.
+            piecash.Transaction(usd, post_date=date(2019, 7, 1), splits=[
+                piecash.Split(book.accounts(name="Dollars"), -100), piecash.Split(destination, 100),
+            ])
+            book.save()
+        for config in self.configs[1::2]:
+            self.assert_rejected(config, "USD transfer")
+            # Even an opening balance from before the first displayed period
+            # would continue to revalue in 2020.
+            later = copy.deepcopy(config)
+            later["metadata"]["accounting"]["periods"] = later["metadata"]["accounting"]["periods"][:1]
+            self.assert_rejected(later, "USD transfer")
+
+    def test_spent_dollars_in_foreign_expense_account(self):
+        self.check_spent_dollars("EXPENSE", "Expenses")
+
+    def test_spent_dollars_in_foreign_equity_account(self):
+        self.check_spent_dollars("EQUITY", "Equity")
+
+    def test_spent_dollars_in_reporting_currency_expense_account(self):
+        self.add_fx(cash=True)
+        with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
+            piecash.Transaction(book.default_currency, post_date=date(2019, 7, 1), splits=[
+                piecash.Split(book.accounts(name="Dollars"), -80, quantity=-100),
+                piecash.Split(book.accounts(name="Office"), 80),
+            ])
+            book.save()
+        plain, accounts, trade, tax = self.results()[2020]
+        self.assertAlmostEqual(accounts["fx-in-year"].value, 0)
+        self.assertAlmostEqual(accounts["cash-at-end-of-year"].value, plain["bank"].value)
+        self.assertAlmostEqual(tax["ct-trading-profits-raw"].value, trade["ct-trading-profits-raw"].value)
+
+    def test_foreign_income_only_rejected_when_posted_by_cutoff(self):
+        self.add_fx(cash=True)
+        with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
+            usd = book.commodities(mnemonic="USD")
+            income = piecash.Account("USD sales", "INCOME", usd, parent=book.accounts(name="Income"))
+            piecash.Transaction(usd, post_date=date(2020, 12, 31), splits=[
+                piecash.Split(book.accounts(name="Dollars"), 10), piecash.Split(income, -10),
+            ])
+            book.save()
+        for config in self.configs[1::2]:
+            self.assert_rejected(config, "USD sales")
+        self.render(self.prior_accounts())
+
+    def prior_accounts(self):
+        report = copy.deepcopy(self.configs[-1])
+        metadata = report["metadata"]
+        metadata["accounting"]["periods"] = [
+            {"name": str(y), "start": f"{y}-01-01", "end": f"{y}-12-31"} for y in (2019, 2018)
+        ]
+        metadata["accounting"]["balance-sheet-date"] = "2019-12-31"
+        # This shared metadata is not used by the accounts.
+        metadata["tax"] = {"period": {"name": "2020", "start": "2020-01-01", "end": "2020-12-31"}}
+        return report
+
+    def test_transaction_price_only_needed_for_the_cash_flow_statement(self):
+        self.add_fx(cash=False)
+        with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
+            usd = book.commodities(mnemonic="USD")
+            # Piecash added a transaction price when the invoice was posted.
+            for quote in book.prices:
+                if quote.commodity == usd and quote.date < date(2019, 12, 31):
+                    book.delete(quote)
+            bank = piecash.Account("USD bank", "BANK", usd, parent=book.accounts(name="Bank Accounts"))
+            piecash.Transaction(usd, post_date=date(2019, 6, 2), splits=[
+                piecash.Split(book.accounts(name="Dollars"), -100), piecash.Split(bank, 100),
+            ])
+            book.save()
+        # The first quote is at year-end. It suffices for the balance
+        # sheet, but cannot value the earlier cash receipt at settlement.
+        self.assert_rejected(self.configs[1], "Missing USD/GBP price for cash flow")
+        micro = self.render(self.configs[-1])
+        assets = micro.findall(".//*[@name='uk-core:NetAssetsLiabilities']")
+        equity = micro.findall(".//*[@name='uk-core:Equity']")
+        self.assertEqual(len(assets), 2)
+        self.assertEqual([f.text for f in assets], [f.text for f in equity])
+        tax = self.render(self.configs[3])
+        amounts = tax.findall(".//*[@name='dpl:OtherForeignExchangeLossGain']")
+        self.assertEqual([Decimal(f.get("sign", "") + f.text) for f in amounts], [-7, 5])
+
     def test_share_purchase_rejected_before_rendering(self):
         self.add_fx(cash=True)
         with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
@@ -152,10 +254,19 @@ class CurrencyTrading(unittest.TestCase):
             ])
             book.save()
         for report in self.configs[1::2]:
-            result = self.prepare(report)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Securities transaction", result.stderr)
-            self.assertEqual(result.stdout, "")
+            self.assert_rejected(report, "Securities transaction")
+        # The 2020 tax period must not extend the 2019 balance-sheet cutoff.
+        self.render(self.prior_accounts())
+        # Conversely, a return which actually evaluates 2020 facts must
+        # still check 2020 transactions, even with a 2019 accounts cutoff.
+        tax = copy.deepcopy(self.configs[3])
+        tax["metadata"]["accounting"] = self.prior_accounts()["metadata"]["accounting"]
+        tax["report"]["elements"][0]["elements"].append({
+            "kind": "facttable", "title": "Return",
+            "facts": [{"kind": "computation", "computation": "ct-turnover",
+                       "period-config": "metadata.tax.period"}],
+        })
+        self.assert_rejected(tax, "Securities transaction")
 
 
 if __name__ == "__main__":

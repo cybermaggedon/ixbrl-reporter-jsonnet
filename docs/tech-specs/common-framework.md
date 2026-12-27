@@ -247,9 +247,19 @@ output has unresolved references and cannot be rendered directly.
 
 This option supports currency-only trading transactions. A share purchase
 can post its currency leg under `Trading:CURRENCY` even though the shares
-are held elsewhere. Preparation checks the other legs back through the
-opening history and rejects such a book for both the accounts and the DPL.
-Do not also post the exchange result to income or expenses.
+are held elsewhere. Preparation checks securities and foreign-currency
+income, expense and equity postings through the last reporting date, including
+the history behind opening balances. A separate tax period only extends
+that date if the report actually computes facts for it.
+
+Keep income, expense and equity accounts in the reporting currency.
+Foreign bank accounts, invoices and payments are supported, but a USD expense against a
+USD bank account can leave earlier trading splits in place after all the
+dollars have been spent. For example, if you spend $100 worth £80, use a
+$100 bank credit and an £80 debit to a GBP expense account. Preparation
+rejects postings to foreign income, expense and equity accounts rather than
+report a fictitious gain or loss. Unused accounts are fine. Do not also post the
+exchange result to income or expenses.
 
 With `ixbrl-reporter` 1.3.0 or later, supply prices into the reporting
 currency for opening and closing balances. The change in the translated
@@ -262,6 +272,8 @@ opening and closing valuations. The separate exchange effect on cash is
 the change in cash less actual receipts and payments. Preparation uses
 booked reporting-currency amounts or, for movements denominated entirely
 in foreign currency, the last price on or before the transaction date.
+Reports without the cash-flow worksheet do not require transaction-date
+prices for these calculations.
 
 ### Contexts
 ```jsonnet
@@ -379,13 +391,19 @@ Use the provided Makefiles:
 # From the repository root
 make -f Makefile.example-ct
 
-# From another directory
-make -f Makefile.example-ct JSONNET_DATA=../ixbrl-reporter-jsonnet
+# From a sibling directory
+make -C ../ixbrl-reporter-jsonnet -f Makefile.example-ct
 ```
 
-The Makefile runs:
-1. `jsonnet <input>.jsonnet -J <library-path> -o <output>.json`
-2. `python3 render-ixbrl.py <output>.json <output>.xhtml`
+For example, the standard corporation tax build runs:
+
+```sh
+jsonnet -J . example-ct/example-ct.jsonnet > example-ct.json
+ixbrl-reporter example-ct.json report ixbrl > example-ct.xhtml
+```
+
+If you enable currency trading, use the [preparation pipeline](#gnucash-currency-trading-accounts)
+above before rendering.
 
 ## Data Flow
 

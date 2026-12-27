@@ -8,6 +8,7 @@ from math import fsum
 from typing import NamedTuple
 
 from ixbrl_reporter import accounts
+from ixbrl_reporter.config import Config
 
 
 class Leg(NamedTuple):
@@ -20,11 +21,17 @@ class Leg(NamedTuple):
 
 
 class Piecash:
+    root = staticmethod(lambda reader: reader.book.root_account)
     children = staticmethod(lambda account: account.children)
     guid = staticmethod(lambda obj: obj.guid)
     transactions = staticmethod(lambda account: (s.transaction for s in account.splits))
     posted = staticmethod(lambda tx: tx.post_date)
     currency = staticmethod(lambda tx: tx.currency.mnemonic)
+
+    @staticmethod
+    def foreign_nominal(account, currency):
+        if account.type in ("INCOME", "EXPENSE", "EQUITY") and account.commodity.mnemonic != currency:
+            return account.fullname
 
     @staticmethod
     def splits(tx):
@@ -42,11 +49,20 @@ class Piecash:
 
 
 class Gnucash:
+    root = staticmethod(lambda reader: reader.root)
     children = staticmethod(lambda account: account.get_children())
     guid = staticmethod(lambda obj: obj.GetGUID().to_string())
     transactions = staticmethod(lambda account: (s.parent for s in account.GetSplitList()))
     posted = staticmethod(lambda tx: tx.GetDate().date())
     currency = staticmethod(lambda tx: tx.GetCurrency().get_mnemonic())
+
+    @staticmethod
+    def foreign_nominal(account, currency):
+        import gnucash
+
+        if account.GetType() in (gnucash.ACCT_TYPE_INCOME, gnucash.ACCT_TYPE_EXPENSE, gnucash.ACCT_TYPE_EQUITY):
+            if account.GetCommodity().get_mnemonic() != currency:
+                return account.get_full_name()
 
     @staticmethod
     def splits(tx):
@@ -72,6 +88,34 @@ class Gnucash:
         return gnucash.GncNumeric(instance=last.get_value()).to_double() if last else None
 
 
+def report_requirements(config):
+    """Only rendered worksheets and computed facts can require extra valuations."""
+    # Resolve the layout only. The book and cash-effect references are
+    # intentionally unresolved until this preparation step completes.
+    layout = Config.makevalue([config["report"].get("elements", [])])
+    source = Config(config)
+    Config.resolve_refs(layout, source)
+    sheets = set()
+    periods = set()
+
+    def visit(item):
+        if isinstance(item, list):
+            for child in item:
+                visit(child)
+        elif isinstance(item, dict):
+            if "worksheet" in item:
+                sheets.add(item["worksheet"])
+            if "period-config" in item and item.get("kind", "") == "computation":
+                periods.add(item["period-config"])
+            for child in item.values():
+                visit(child)
+
+    visit(layout)
+    fact_periods = [source.get(key) for key in periods]
+    Config.resolve_refs(fact_periods, source)
+    return sheets, fact_periods
+
+
 def prepare(config, reader):
     """Check both legs of trading transactions and value cash flows at transaction dates."""
     api = {"piecash": Piecash, "gnucash": Gnucash}[config["accounts"]["kind"]]
@@ -84,9 +128,8 @@ def prepare(config, reader):
 
     metadata = config["metadata"]
     periods = [dates(p) for p in metadata["accounting"]["periods"]]
-    last = max(end for _, end in periods)
-    if "tax" in metadata and "period" in metadata["tax"]:
-        last = max(last, dates(metadata["tax"]["period"])[1])
+    sheets, fact_periods = report_requirements(config)
+    last = max(end for _, end in periods + [dates(p) for p in fact_periods])
 
     def tree(account):
         yield account
@@ -102,6 +145,16 @@ def prepare(config, reader):
                     seen.add(key)
                     yield tx
 
+    # Transfers between a foreign bank and an income, expense or equity
+    # account in that currency need no trading split. Revaluing the original
+    # trading legs would create profit after the monetary balance is gone.
+    # Check the whole chart, including postings before the first period.
+    for account in tree(api.root(reader)):
+        name = api.foreign_nominal(account, reader.currency)
+        if name and any(api.posted(tx) <= last for tx in api.transactions(account)):
+            raise ValueError(f"Foreign income, expense or equity account {name!r} has postings "
+                             f"through {last}; use {reader.currency} for these accounts")
+
     # A share purchase also posts an ordinary-looking GBP trading split.
     # The security leg need not be under Trading:CURRENCY. Include history:
     # an older purchase would otherwise contaminate the opening reserve.
@@ -111,6 +164,18 @@ def prepare(config, reader):
                              "currency trading requires currency-only transactions")
     config["accounts"]["file"] = settings.pop("file")
     if "fx-on-cash" not in rows:
+        return
+    if "cash-flows" not in sheets:
+        # The renderer evaluates every computation, even on a micro-entity
+        # balance sheet. Remove the unused adjustments instead of inventing
+        # zero prices for a cash-flow statement that isn't being produced.
+        unused = {"fx-on-cash", "fx-cash-adjustment"}
+        for key in unused:
+            del rows[key]
+        for row in rows.values():
+            if row["kind"] in ("sum", "group") and "inputs" in row:
+                row["inputs"] = [i for i in row["inputs"] if not isinstance(i, str) or i not in unused]
+        config["report"]["computations"] = list(rows.values())
         return
 
     roots = [reader.get_account(None, name) for name in rows["cash-at-start-of-year"]["accounts"]]
