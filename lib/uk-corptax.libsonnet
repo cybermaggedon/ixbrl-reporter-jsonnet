@@ -23,6 +23,18 @@ base + {
 		    report +: { "accounting-standards": val }
 		},
 
+		// Manual, worksheet-only reports can omit the return period.
+		// Use one fallback for both the taxonomy and FY apportionment.
+		with_metadata(m)::
+		    local tax = if std.isObject(m) && "tax" in m then m.tax else null;
+		    local automatic = std.isObject(tax) && "fy1" in tax &&
+		        "rate" in tax.fy1 && tax.fy1.rate == "auto";
+		    self + {
+		        metadata: if std.isObject(tax) && !("period" in tax) && !automatic
+		            then m + { tax +: { period: "//ref metadata.accounting.periods.0" } }
+		            else m,
+		    },
+
 		with_accounts_status(val):: self + {
 		    report +: { "accounts-status": val }
 		},

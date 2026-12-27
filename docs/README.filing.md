@@ -262,10 +262,12 @@ tax: {
 ```
 
 For a return crossing 1 April, also supply `fy2` with the second year
-and `"rate": "auto"`. Return facts use `tax.period`; set `accounting.periods`
-to the dates you want on the worksheets. Omit `fy2` for a single-year
-return. A comparative can still include a second financial year in its
-figures without creating FY2 facts for the return.
+and `"rate": "auto"`. Return facts use `tax.period`. Include the detailed
+profit and loss worksheet: `ct600` reads turnover (box 145) from its latest
+period. If `accounting.periods` contains only earlier comparatives, the
+preparer appends the return without shifting existing columns. A worksheet
+ending after the return is rejected. Omit `fy2` for a single-year return,
+even if a comparative spans two financial years.
 
 Supply both inputs explicitly, even if zero. Count **other** associated
 companies, not the reporting company. Include only [qualifying exempt
@@ -299,6 +301,10 @@ override the FY computations or box 435 in automatic mode. The unprepared
 JSON has unresolved references and cannot be rendered directly.
 
 ### 5.2 Setting a rate manually
+
+For manual-rate reports containing only worksheets, omitting `tax.period`
+uses the first accounting period. Supply `tax.period` explicitly for a
+return or when using automatic rates.
 
 Recent library versions read the rate from the CT metadata; the same
 value drives both the tax computation and the box 340/390 rate facts,

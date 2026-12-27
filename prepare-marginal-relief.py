@@ -83,11 +83,22 @@ def prepare(config):
 
     # The renderer keys constants and factors by end date. Never reuse the
     # return's relief for a longer statutory period ending on the same day.
+    worksheets = metadata["accounting"]["periods"]
     periods = {period.end: period}
-    for item in metadata["accounting"]["periods"]:
+    has_return = False
+    for item in worksheets:
         p = Period.load(item)
+        if p.end > period.end:
+            raise ValueError(f"Worksheet period ending {p.end} is later than the tax return ending {period.end}")
         if periods.setdefault(p.end, p).start != p.start:
             raise ValueError("Periods with the same end must have the same start; use accounting.statutory-period")
+        if p.end == period.end:
+            has_return = True
+
+    # ct600 selects turnover by latest end date, not column position.
+    # Append so references to the original accounts period keep their dates.
+    if not has_return:
+        worksheets.append(tax["period"])
 
     # The preparer fills the Jsonnet references, not the user's computations.
     # Mixing a manual box 435 override with automatic rates is ambiguous.

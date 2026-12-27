@@ -19,13 +19,16 @@ REPORT = '''
     local periods = std.extVar("periods");
     local c = {metadata: (import "test-examples/metadata-ct.jsonnet") + {
         accounting +: {periods: periods},
-        tax: {period: periods[0]} + std.extVar("tax"),
+        tax: std.extVar("tax"),
     }};
     lib.from_element_def({
         element: "corptax", title: "Tax", accounts_kind: "csv", accounts_file: "book.csv",
         elements: [{element: "composite", id: "report", elements: [
-            {element: "profits"}, {element: "tax-chargeable"}, {element: "tax-calculation"},
-        ]}],
+            {element: "detailed-profit-and-loss"}, {element: "tax-calculation"},
+        ] + (if std.extVar("automatic") then [
+            {element: "profits"}, {element: "tax-chargeable"},
+        ] else []),
+        }],
     }, c).with_metadata(c.metadata)
 '''
 
@@ -58,16 +61,21 @@ class MarginalRelief(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate(date(2025, 4, 1), date(2026, 4, 1), 60000, 0, 0)
 
-    def render(self, periods, tax, transactions):
+    def render(self, periods, tax, transactions, *, automatic=True):
+        if automatic:
+            tax = {"period": periods[0], **tax}
         config = subprocess.check_output([
             "jsonnet", "-J", ".", "-e", REPORT,
             "--ext-code", "periods=" + json.dumps(periods), "--ext-code", "tax=" + json.dumps(tax),
+            "--ext-code", "automatic=" + json.dumps(automatic),
         ])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)
             (path / "book.csv").write_text("Date,Transaction ID,Description,Full Account Name,Amount Num.\n" + transactions)
-            prepared = subprocess.check_output([sys.executable, str(PREPARE)], input=config, cwd=path)
-            (path / "report.json").write_bytes(prepared)
+            if automatic:
+                config = subprocess.check_output([sys.executable, str(PREPARE)], input=config,
+                                                 cwd=path, stderr=subprocess.PIPE)
+            (path / "report.json").write_bytes(config)
             xml = subprocess.check_output(["ixbrl-reporter", "report.json", "report", "ixbrl"], cwd=path)
         return ElementTree.fromstring(xml)
 
@@ -83,6 +91,13 @@ class MarginalRelief(unittest.TestCase):
                 values = {Decimal(f.get("sign", "") + f.text.replace(",", ""))
                           for f in facts if f.get("contextRef") in contexts}
                 self.assertEqual(values, {Decimal(str(amount))})
+
+    def turnover(self, report):
+        # Box 145 reads the total, not a country or activity breakdown.
+        ends = {c.get("id"): c.findtext("{*}period/{*}endDate")
+                for c in report.findall(".//{*}context") if c.find(".//{*}segment") is None}
+        return [(ends[f.get("contextRef")], Decimal(f.text.replace(",", "")))
+                for f in report.findall(".//*[@name='uk-core:TurnoverRevenue']") if f.get("contextRef") in ends]
 
     def check_no_fy2(self, report, end):
         contexts = self.contexts_ending(report, end)
@@ -107,6 +122,7 @@ class MarginalRelief(unittest.TestCase):
                          CorporationTaxChargeablePayable=12201.37, NetCorporationTaxPayable=12201.37,
                          TaxPayable=12201.37)
         self.check_no_fy2(report, "2026-03-31")
+        self.assertEqual(self.turnover(report), [("2026-03-31", 62000), ("2024-12-31", 25000)])
         # The comparative still includes both years' shares (£6,216 + £18,784).
         self.check_facts(report, "2024-12-31", FY1AmountOfProfitChargeableAtFirstRate=6216,
                          TotalProfitsChargeableToCorporationTax=25000, CorporationTaxChargeable=4750)
@@ -135,9 +151,30 @@ class MarginalRelief(unittest.TestCase):
             "fy1": {"year": "2025", "rate": "auto"}, "associated-companies": 0, "exempt-distributions": 0,
         }, "01/06/20,1,Sales,Income:Sales,-1000\n,,,Bank,1000\n"
            "01/07/25,2,Sales,Income:Sales,-60000\n,,,Bank,60000\n")
+        # Keep the accounts period first: other facts can refer to periods[0].
+        self.assertEqual(self.turnover(report), [("2020-12-31", 1000), ("2026-03-31", 60000)])
         self.check_facts(report, "2020-12-31", CorporationTaxChargeable=190)
         self.check_facts(report, "2026-03-31", FinancialYear1CoveredByTheReturn=2025,
                          FY1FirstRateOfTax=25, FY1TaxAtFirstRate=15000, TaxPayable=12201.37)
+
+    def test_later_worksheet_cannot_replace_return_for_extraction(self):
+        current = {"name": "return", "start": "2025-04-06", "end": "2026-03-31"}
+        later = {"name": "later", "start": "2026-04-01", "end": "2026-09-30"}
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.render([current, later], {
+                "fy1": {"year": "2025", "rate": "auto"},
+                "associated-companies": 0, "exempt-distributions": 0,
+            }, "01/07/25,1,Sales,Income:Sales,-60000\n,,,Bank,60000\n")
+        self.assertIn(b"2026-09-30 is later than the tax return ending 2026-03-31", error.exception.stderr)
+
+    def test_manual_worksheets_without_tax_period(self):
+        report = self.render([{"name": "accounts", "start": "2024-01-01", "end": "2024-12-31"}], {
+            "fy1": {"name": "FY1", "year": "2023", "start": "2024-01-01", "end": "2024-03-31", "rate": 19},
+            "fy2": {"name": "FY2", "year": "2024", "start": "2024-04-01", "end": "2024-12-31", "rate": 25},
+        }, "01/07/24,1,Sales,Income:Sales,-36600\n,,,Bank,36600\n", automatic=False)
+        self.assertEqual(self.turnover(report), [("2024-12-31", 36600)])
+        self.check_facts(report, "2024-12-31", FY1TaxAtFirstRate=1729, FY2TaxAtFirstRate=6875,
+                         CorporationTaxChargeable=8604)
 
     def test_split_profit_half_pound_and_exempt_distributions(self):
         # Two equal halves of an odd profit must still sum to box 315.
