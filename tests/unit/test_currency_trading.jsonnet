@@ -24,4 +24,24 @@ test.suite({
         ],
         expect: [["fees", "fx-in-year"], ["fees", "fx-in-year"]],
     },
+    testLineOverridesKeepTheUnderlyingAmount: {
+        local combined(base, id) =
+            local custom = frs.line(id, "Custom line").in_year().reverse_sign() + { accounts: ["Custom"] };
+            local amounts(cfg) =
+                local row = rows(cfg)[id];
+                [row.kind, row.inputs[0].accounts, row.inputs[0]["reverse-sign"], row.inputs[1]];
+            [
+                amounts(base.with_currency_trading().include_computations([custom])),
+                amounts(base.include_computations([custom]).with_currency_trading()),
+            ],
+        local accounts = frs.components.frs102({}) + { report +: { computations: [] } },
+        local tax = ct.components.corptax({}) + { report +: { computations: [] } },
+        actual: combined(accounts, "other-operating-income") + combined(tax, "total-costs"),
+        expect: [
+            ["sum", ["Custom"], true, "fx-gain"],
+            ["sum", ["Custom"], true, "fx-gain"],
+            ["sum", ["Custom"], true, "fx-in-year"],
+            ["sum", ["Custom"], true, "fx-in-year"],
+        ],
+    },
 })
