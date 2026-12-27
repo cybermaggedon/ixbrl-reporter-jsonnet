@@ -261,6 +261,10 @@ tax: {
 },
 ```
 
+If the return matches the first worksheet, you can instead set
+`"period": "//ref metadata.accounting.periods.0"` with either automatic
+or manual rates.
+
 For a return crossing 1 April, also supply `fy2` with the second year
 and `"rate": "auto"`. Return facts use `tax.period`. Include the detailed
 profit and loss worksheet: `ct600` reads turnover (box 145) from its latest

@@ -71,6 +71,9 @@ def prepare(config):
     tax = metadata["tax"]
     if metadata["accounting"]["currency"] != "GBP":
         raise ValueError("Automatic UK marginal relief requires GBP amounts")
+    # Resolve the return dates before parsing them. Report computations
+    # still refer to the rates and relief this step is about to calculate.
+    Config.resolve_refs(tax, Config(config))
     period = Period.load(tax["period"])
     years = [str(financial_year(period.start)), str(financial_year(period.end))]
     if years[0] == years[1]:
