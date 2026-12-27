@@ -139,14 +139,17 @@ class MarginalRelief(unittest.TestCase):
 
     def test_limits_use_each_financial_year_length(self):
         # £12,445 exceeds £50,000 × 91/366, but not £50,000 × 91/365.
-        report = self.render([{"name": "return", "start": "2024-01-01", "end": "2024-06-30"}], {
-            "period": "//ref metadata.accounting.periods.0",
-            "fy1": {"year": "2023", "rate": "auto"}, "fy2": {"year": "2024", "rate": "auto"},
-            "associated-companies": 0, "exempt-distributions": 0,
-        }, "01/06/24,1,Sales,Income:Sales,-24890\n,,,Bank,24890\n")
-        self.check_facts(report, "2024-06-30", FY1FirstRateOfTax=25, FY2FirstRateOfTax=19,
-                         FY1TaxAtFirstRate=3111.25, FY2TaxAtFirstRate=2364.55,
-                         MarginalRateReliefForRingFenceTradesPayable=745.70, TaxPayable=4730.10)
+        for rate in ("auto", "//ref metadata.tax.fy1.rate"):
+            with self.subTest(fy2_rate=rate):
+                report = self.render([{"name": "return", "start": "2024-01-01", "end": "2024-06-30"}], {
+                    "period": "//ref metadata.accounting.periods.0",
+                    "fy1": {"year": "2023", "rate": "auto"}, "fy2": {"year": "2024", "rate": rate},
+                    "associated-companies": 0, "exempt-distributions": 0,
+                }, "01/06/24,1,Sales,Income:Sales,-24890\n,,,Bank,24890\n")
+                self.check_facts(report, "2024-06-30", FY1FirstRateOfTax=25, FY2FirstRateOfTax=19,
+                                 FY2AmountOfProfitChargeableAtFirstRate=12445,
+                                 FY1TaxAtFirstRate=3111.25, FY2TaxAtFirstRate=2364.55,
+                                 MarginalRateReliefForRingFenceTradesPayable=745.70, TaxPayable=4730.10)
 
     def test_return_facts_use_tax_period_not_worksheet_dates(self):
         report = self.render([{"name": "accounts", "start": "2020-01-01", "end": "2020-12-31"}], {

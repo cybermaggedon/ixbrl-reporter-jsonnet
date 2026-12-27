@@ -10,10 +10,14 @@
 	local has_fy2 = std.objectHas(tax, "fy2") &&
 	    std.objectHas(tax.fy2, "year") &&
 	    tax.fy2.year != null && tax.fy2.year != "";
+	local configuredRate(key) =
+	    if std.objectHas(tax, key) && std.objectHas(tax[key], "rate")
+	    then tax[key].rate else 19;
+	// FY1 selects automatic mode for the whole return. Even when FY2
+	// references that setting, its prepared percentage can be different.
+	local automatic = configuredRate("fy1") == "auto";
 	local rate(key) =
-	    local value = if std.objectHas(tax, key) && std.objectHas(tax[key], "rate")
-	        then tax[key].rate else 19;
-	    if value == "auto" then "//ref metadata.tax." + key + ".rate" else value;
+	    if automatic then "//ref metadata.tax." + key + ".rate" else configuredRate(key);
 	{
 	"kind": "page",
 	"elements": [
