@@ -31,6 +31,9 @@ base + {
 		    report +: { "accounts-type": val }
 		},
 
+		with_currency_trading(account="Trading:CURRENCY")::
+		    (import "gnucash-trading.libsonnet")($, self, account, dpl=true),
+
 		with_title(val):: self + {
 		    report +: { "title": val }
 		}

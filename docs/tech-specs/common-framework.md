@@ -224,6 +224,28 @@ After calling `from_element_def()`, chain these methods:
 .include_computations(comp_updates)
 ```
 
+### GnuCash currency trading accounts
+
+For UK accounts and corporation tax reports, opt in when the book uses
+GnuCash's trading accounts for currency exchange:
+
+```jsonnet
+.with_currency_trading()  // Trading:CURRENCY, including all currencies below it
+```
+
+Use `.with_currency_trading(account="Trading:Currency")` if your currency
+subtree has a different name. Use the same path on both reports. Do not
+include securities, or gains and losses already posted to income or expenses.
+
+With `ixbrl-reporter` 1.3.0 or later, check the GnuCash price database has
+a quote into the reporting currency for each foreign balance at both ends
+of the period. A missing quote can value a balance at zero. The change in
+the translated balance goes to other income or other charges in the accounts
+and to foreign exchange losses (gains) in the detailed P&L, not turnover.
+Capital and reserves include the cumulative result at the balance-sheet date.
+The tax calculation assumes trading FX; account for any non-trading portion
+separately.
+
 ### Contexts
 ```jsonnet
 .delete_context("previous-period")

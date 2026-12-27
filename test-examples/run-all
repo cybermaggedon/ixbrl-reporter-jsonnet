@@ -9,6 +9,8 @@ export LC_ALL=C.UTF-8
 log=test-examples/log
 output=test-examples/output
 
+python3 test-examples/test_currency_trading.py || exit 1
+
 mkdir -p ${output}
 
 cfgs="unaud-micro.jsonnet unaud-micro-rev.jsonnet aud-micro.jsonnet
