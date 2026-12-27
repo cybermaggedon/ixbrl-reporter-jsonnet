@@ -10,6 +10,10 @@
 	local has_fy2 = std.objectHas(tax, "fy2") &&
 	    std.objectHas(tax.fy2, "year") &&
 	    tax.fy2.year != null && tax.fy2.year != "";
+	local rate(key) =
+	    local value = if std.objectHas(tax, key) && std.objectHas(tax[key], "rate")
+	        then tax[key].rate else 19;
+	    if value == "auto" then "//ref metadata.tax." + key + ".rate" else value;
 	{
 	"kind": "page",
 	"elements": [
@@ -61,10 +65,7 @@
 			"description": "FY1 first rate of tax (%)",
 			"field": "340",
 			"kind": "number",
-			"value": if std.objectHas(c.metadata, "tax")
-			    && std.objectHas(c.metadata.tax, "fy1")
-			    && std.objectHas(c.metadata.tax.fy1, "rate")
-			    then c.metadata.tax.fy1.rate else 19
+			"value": rate("fy1")
 		    },
 		] + (if has_fy2 then [
 		    {
@@ -73,10 +74,7 @@
 			"description": "FY2 first rate of tax (%)",
 			"field": "390",
 			"kind": "number",
-			"value": if std.objectHas(c.metadata, "tax")
-			    && std.objectHas(c.metadata.tax, "fy2")
-			    && std.objectHas(c.metadata.tax.fy2, "rate")
-			    then c.metadata.tax.fy2.rate else 19
+			"value": rate("fy2")
 		    },
 		] else []) + [
 		    {

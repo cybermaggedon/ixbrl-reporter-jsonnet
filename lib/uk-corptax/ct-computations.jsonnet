@@ -1,8 +1,7 @@
 function(accts, metadata={})
 
-// Tax rates (percent, e.g. 19 or 25) for the FY1/FY2 tax
-// computations, taken from metadata.tax.fy1.rate / metadata.tax.fy2.rate
-// when present, 19 otherwise (the historical hard-coded behaviour).
+// Percentages default to the historical 19%. "auto" selects the standard
+// small profits or main rate and marginal relief together.
 local fy1_rate = if std.objectHas(metadata, "tax")
     && std.objectHas(metadata.tax, "fy1")
     && std.objectHas(metadata.tax.fy1, "rate")
@@ -11,6 +10,25 @@ local fy2_rate = if std.objectHas(metadata, "tax")
     && std.objectHas(metadata.tax, "fy2")
     && std.objectHas(metadata.tax.fy2, "rate")
     then metadata.tax.fy2.rate else 19;
+
+// Automatic rates and relief depend on the final box 315 computation.
+// The preparer supplies one set of results per period end, including
+// comparatives. Missing references prevent rendering an unprepared claim.
+local automatic = fy1_rate == "auto";
+assert automatic || fy2_rate != "auto" : "Set fy1.rate to auto as well as fy2.rate";
+local ref = "//ref metadata.tax.marginal-relief.";
+local preparedProfits(key, title) = [
+    accts.factor("ct-profit-before-tax-" + key + "-raw", title + " (raw)")
+        .with_factor(ref + key + ".shares").in_year().segment("business-type", "company"),
+    accts.computation("ct-profit-before-tax-" + key, title)
+        .in_year().segment("business-type", "company")
+        + { kind: "constant", values: ref + key + ".profits" },
+];
+local charge(key, title, rate) =
+    accts.factor("ct-tax-" + key,
+        if automatic then ref + key + ".description" else title + " (" + std.toString(rate) + "%)")
+        .with_factor(if automatic then ref + key + ".factors" else -rate / 100)
+        .in_year().reverse_sign().segment("business-type", "company");
 
 [
 
@@ -195,13 +213,8 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.in_year()
         .segment("business-type", "company"),
 
-    // CT600 box 315 is a whole-pound figure, and the FY apportionment
-    // rows (ct-profit-before-tax-fy1/fy2) are rounded individually while
-    // tagging the same ct-comp:TotalProfitsChargeableToCorporationTax
-    // concept via ct-profit-before-tax-total.  If any pence reach this
-    // computation, the two facts diverge and HMRC (ChRIS) rejects the
-    // submission: error 3314, "Inconsistent duplicate fact values".
-    // Rounding down here keeps every use of the concept whole-pound.
+    // Box 315 and the financial-year total tag the same concept. Remove
+    // pence before apportionment to avoid inconsistent duplicate facts.
     accts.round(
 	"total-profits-chargeable-to-corporation-tax",
 	"Profits chargeable to Corporation Tax"
@@ -210,6 +223,7 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.in_year()
         .segment("business-type", "company"),
 
+] + (if automatic then preparedProfits("fy1", "FY1") + preparedProfits("fy2", "FY2") else [
     accts.apportion(
 	"ct-profit-before-tax-fy1-raw",
 	"FY1 (raw)"
@@ -237,58 +251,27 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.in_year()
 	.nearest()
     	.segment("business-type", "company"),
+]) + [
 
     accts.group("ct-profit-before-tax-total", "Profits, by financial year")
 	.in_year()
     	.segment("business-type", "company"),
 
-    // FIXME: Deal with multiple tax bands
-    accts.factor("ct-tax-fy1", "FY1 (" + std.toString(fy1_rate) + "%)")
-	.with_factor(-fy1_rate / 100)
-	.in_year()
-	.reverse_sign()
-    	.segment("business-type", "company"),
-
-    accts.factor("ct-tax-fy2", "FY2 (" + std.toString(fy2_rate) + "%)")
-	.with_factor(-fy2_rate / 100)
-	.in_year()
-	.reverse_sign()
-    	.segment("business-type", "company"),
+    charge("fy1", "FY1", fy1_rate),
+    charge("fy2", "FY2", fy2_rate),
 
     accts.group("ct-tax-total", "Corporation tax chargeable")
 	.in_year()
     	.segment("business-type", "company"),
 
-    // Marginal relief (CT600 box 435).  The box was relabelled from
-    // "Marginal relief for ring fence trades" to plain "Marginal relief"
-    // from April 2023, when marginal relief for profits between the small
-    // profits and main rate limits was reintroduced; the taxonomy concept
-    // keeps the legacy name.  The default is a line with no mapped
-    // accounts, i.e. zero.  To claim relief, override this computation
-    // with a constant in your computations file, e.g.:
-    //
-    //   accts.library.computation(
-    //       "marginal-rate-relief-for-ring-fence-trades-payable",
-    //       "Marginal relief"
-    //   )
-    //       .in_year()
-    //       .segment("business-type", "company")
-    //   + { kind: "constant", values: { "2026-03-31": 2921.96 } },
-    //
-    // A "constant" computation needs an entry for EVERY period the
-    // report evaluates: a report with a previous-period comparative also
-    // needs a key for that period end (typically 0).
-    //
-    // The value must be POSITIVE: tax liabilities are negative in the
-    // internal sign convention (their display sign is reversed by the
-    // taxonomy), so summing a positive relief into
-    // corporation-tax-chargeable-payable reduces the liability.
-    accts.line(
-	"marginal-rate-relief-for-ring-fence-trades-payable",
-	"Marginal relief"
-    )
-	.in_year()
-    	.segment("business-type", "company"),
+    // Box 435 retains its historical ring-fence taxonomy name. A positive
+    // relief reduces the signed liability. Without automatic preparation
+    // the empty line still defaults to zero and accepts manual overrides.
+    (if automatic then
+        accts.computation("marginal-rate-relief-for-ring-fence-trades-payable", "Marginal relief")
+        + { kind: "constant", values: ref + "amounts" }
+    else accts.line("marginal-rate-relief-for-ring-fence-trades-payable", "Marginal relief"))
+        .in_year().segment("business-type", "company"),
 
     accts.sum(
 	"corporation-tax-chargeable-payable",

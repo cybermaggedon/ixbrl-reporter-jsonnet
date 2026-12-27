@@ -241,10 +241,60 @@ Since 1 April 2023 there are two Corporation Tax rates: the 19% small
 profits rate (augmented profits up to £50,000) and the 25% main rate
 (from £250,000), with marginal relief tapering the charge between the
 two limits.  The limits are divided by one plus the number of
-associated companies, and prorated by days/365 for accounting periods
-shorter than 12 months.
+associated companies, and reduced by days for periods shorter than 12
+months. Financial years run from 1 April to 31 March and can have 366 days.
 
-### 5.1 Setting the tax rate
+### 5.1 Automatic rates and marginal relief
+
+For an eligible UK-resident company with ordinary, non-ring-fence profits,
+set `rate` to `"auto"` in each financial year covered by the return.
+Do not use this for close investment-holding companies or special rates.
+For example, in the metadata passed to the report builder:
+
+```jsonnet
+tax: {
+    // Keep the UTR and other return details.
+    period: { name: "Return", start: "2025-04-06", end: "2026-03-31" },
+    fy1: { year: "2025", rate: "auto" },
+    "associated-companies": 0,
+    "exempt-distributions": 0,
+},
+```
+
+For a return crossing 1 April, also supply `fy2` with the second year
+and `"rate": "auto"`. The dates come from `tax.period`, not the statutory
+accounts or a manually entered FY split. Omit `fy2` for one year.
+
+Supply both inputs explicitly, even if zero. Count **other** associated
+companies, not the reporting company. Include only [qualifying exempt
+distributions](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03915)
+in pounds, not all dividends. Keep those amounts out of taxable profits
+in your mapping. A number applies to every period. If the figures differ
+for a comparative, supply a map for that input, e.g.
+`"associated-companies": { "2026-03-31": 0, "2025-03-31": 1 }`.
+Each period needs a distinct end date. For a return starting after
+incorporation, use the return dates for the computation worksheets.
+
+Run any currency-trading preparation first. With the tax settings above
+in `example-ct/metadata.jsonnet`, run from the repository root:
+
+```sh
+jsonnet -J . example-ct/example-ct.jsonnet | python3 prepare-marginal-relief.py > ct.json
+ixbrl-reporter ct.json report ixbrl > ct.xhtml
+```
+
+The preparer reads the ledger without posting anything. It evaluates the
+final whole-pound taxable profit after adjustments (box 315), selects the
+rates, and calculates relief (box 435) to the nearest penny, halves up.
+It covers FY2017–2022 at 19% and the [standard rates from April 2023](https://www.gov.uk/guidance/corporation-tax-marginal-relief)
+through FY2027. For a return spanning 1 April 2023 only the later part
+qualifies. Use GBP and periods of at most 12 months.
+
+**Regenerate the JSON after every change to the book or settings.** Do not
+override the FY computations or box 435 in automatic mode. The unprepared
+JSON has unresolved references and cannot be rendered directly.
+
+### 5.2 Setting a rate manually
 
 Recent library versions read the rate from the CT metadata; the same
 value drives both the tax computation and the box 340/390 rate facts,
@@ -263,15 +313,15 @@ so they cannot disagree:
 }
 ```
 
-### 5.2 Claiming marginal relief
+### 5.3 Marginal relief formula and manual claims
 
 Marginal relief is:
 
     MR = 3/200 x (U' - A) x N/A
 
 where U' is the (prorated) upper limit, N the taxable total profits
-(CT600 box 315) and A the augmented profits (N plus exempt
-distributions received, CT600 box 620).
+(CT600 box 315) and A the augmented profits (N plus qualifying exempt
+distributions). See [HMRC's formula and example](https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm03925).
 
 Worked example: 360-day accounting period, taxable profits £60,000,
 no exempt distributions, no associated companies:
@@ -280,8 +330,8 @@ no exempt distributions, no associated companies:
     MR  = 3/200 x (246,575.34 - 60,000) =   2,798.63
     tax = 60,000 x 25% - 2,798.63       =  12,201.37
 
-The library's default marginal relief computation is zero.  To claim
-relief, override it in your computations file with a constant:
+With numeric rates the default marginal relief is zero. To claim relief
+manually, override it in your computations file with a constant:
 
 ```jsonnet
 accts.library.computation(

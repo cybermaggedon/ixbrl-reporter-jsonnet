@@ -155,6 +155,11 @@ The `metadata.jsonnet` file must include corporation tax specific fields:
 ```
 
 The `fy1` and `fy2` fields define how profits are apportioned across HMRC financial years (April to March).
+To [select rates and calculate marginal relief automatically](../README.filing.md#51-automatic-rates-and-marginal-relief),
+set `rate: "auto"` for each active year and supply `tax.associated-companies`
+and `tax.exempt-distributions`. Run `prepare-marginal-relief.py` before
+rendering. Automatic mode splits each period at 1 April and assigns the
+whole-pound remainder to FY2 so the two amounts add up to box 315.
 
 ## Available Report Elements
 
@@ -228,6 +233,7 @@ These display detailed computation breakdowns:
 | 390 | FY2 tax rate (%) |
 | 395 | `ct-tax-fy2` |
 | 430 | `ct-tax-total` |
+| 435 | `marginal-rate-relief-for-ring-fence-trades-payable` (standard marginal relief) |
 | 440 | `corporation-tax-chargeable-payable` |
 | 475 | `net-corporation-tax-payable` |
 | 510 | `tax-chargeable` |
@@ -256,6 +262,9 @@ These display detailed computation breakdowns:
 | `ct-trading-profits-raw` | group | Taxable profits before rounding |
 
 ### Tax Calculation
+
+The table shows the default 19% configuration. Automatic mode uses the
+prepared FY profit amounts and the selected rates instead.
 
 | ID | Type | Description |
 |----|------|-------------|
