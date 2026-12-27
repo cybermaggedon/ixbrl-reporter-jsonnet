@@ -19,7 +19,7 @@ REPORT = '''
     local periods = std.extVar("periods");
     local c = {metadata: (import "test-examples/metadata-ct.jsonnet") + {
         accounting +: {periods: periods},
-        tax: std.extVar("tax") + {period: periods[0]},
+        tax: {period: periods[0]} + std.extVar("tax"),
     }};
     lib.from_element_def({
         element: "corptax", title: "Tax", accounts_kind: "csv", accounts_file: "book.csv",
@@ -71,9 +71,12 @@ class MarginalRelief(unittest.TestCase):
             xml = subprocess.check_output(["ixbrl-reporter", "report.json", "report", "ixbrl"], cwd=path)
         return ElementTree.fromstring(xml)
 
+    def contexts_ending(self, report, end):
+        return {c.get("id") for c in report.findall(".//{*}context")
+                if c.findtext("{*}period/{*}endDate") == end}
+
     def check_facts(self, report, end, **expected):
-        contexts = {c.get("id") for c in report.findall(".//{*}context")
-                    if c.findtext("{*}period/{*}endDate") == end}
+        contexts = self.contexts_ending(report, end)
         for concept, amount in expected.items():
             with self.subTest(concept=concept, end=end):
                 facts = report.findall(f".//*[@name='ct-comp:{concept}']")
@@ -81,13 +84,20 @@ class MarginalRelief(unittest.TestCase):
                           for f in facts if f.get("contextRef") in contexts}
                 self.assertEqual(values, {Decimal(str(amount))})
 
+    def check_no_fy2(self, report, end):
+        contexts = self.contexts_ending(report, end)
+        for concept in ("FinancialYear2CoveredByTheReturn", "FY2FirstRateOfTax",
+                        "FY2AmountOfProfitChargeableAtFirstRate", "FY2TaxAtFirstRate"):
+            facts = report.findall(f".//*[@name='ct-comp:{concept}']")
+            self.assertFalse(any(f.get("contextRef") in contexts for f in facts), concept)
+
     def test_adjusted_profit_and_comparative(self):
         report = self.render([
             {"name": "current", "start": "2025-04-06", "end": "2026-03-31"},
-            {"name": "previous", "start": "2024-04-01", "end": "2025-03-31"},
+            {"name": "previous", "start": "2024-01-01", "end": "2024-12-31"},
         ], {
             "fy1": {"year": "2025", "rate": "auto"},
-            "associated-companies": {"2026-03-31": 0, "2025-03-31": 1}, "exempt-distributions": 0,
+            "associated-companies": {"2026-03-31": 0, "2024-12-31": 1}, "exempt-distributions": 0,
         }, "01/07/25,1,Sales,Income:Sales,-62000\n,,,Bank,62000\n"
            "01/08/25,2,Asset,Assets:Capital Equipment:Computer Equipment,2000\n,,,Bank,-2000\n"
            "01/07/24,3,Sales,Income:Sales,-25000\n,,,Bank,25000\n")
@@ -96,8 +106,10 @@ class MarginalRelief(unittest.TestCase):
                          MarginalRateReliefForRingFenceTradesPayable=2798.63,
                          CorporationTaxChargeablePayable=12201.37, NetCorporationTaxPayable=12201.37,
                          TaxPayable=12201.37)
-        self.check_facts(report, "2025-03-31", TotalProfitsChargeableToCorporationTax=25000,
-                         CorporationTaxChargeable=4750)
+        self.check_no_fy2(report, "2026-03-31")
+        # The comparative still includes both years' shares (£6,216 + £18,784).
+        self.check_facts(report, "2024-12-31", FY1AmountOfProfitChargeableAtFirstRate=6216,
+                         TotalProfitsChargeableToCorporationTax=25000, CorporationTaxChargeable=4750)
 
     def test_small_profits_rate_on_the_return(self):
         report = self.render([{"name": "return", "start": "2025-04-01", "end": "2026-03-31"}], {
@@ -105,6 +117,27 @@ class MarginalRelief(unittest.TestCase):
         }, "01/06/25,1,Sales,Income:Sales,-25000\n,,,Bank,25000\n")
         self.check_facts(report, "2026-03-31", FY1FirstRateOfTax=19, CorporationTaxChargeable=4750,
                          MarginalRateReliefForRingFenceTradesPayable=0, TaxPayable=4750)
+        self.check_no_fy2(report, "2026-03-31")
+
+    def test_limits_use_each_financial_year_length(self):
+        # £12,445 exceeds £50,000 × 91/366, but not £50,000 × 91/365.
+        report = self.render([{"name": "return", "start": "2024-01-01", "end": "2024-06-30"}], {
+            "fy1": {"year": "2023", "rate": "auto"}, "fy2": {"year": "2024", "rate": "auto"},
+            "associated-companies": 0, "exempt-distributions": 0,
+        }, "01/06/24,1,Sales,Income:Sales,-24890\n,,,Bank,24890\n")
+        self.check_facts(report, "2024-06-30", FY1FirstRateOfTax=25, FY2FirstRateOfTax=19,
+                         FY1TaxAtFirstRate=3111.25, FY2TaxAtFirstRate=2364.55,
+                         MarginalRateReliefForRingFenceTradesPayable=745.70, TaxPayable=4730.10)
+
+    def test_return_facts_use_tax_period_not_worksheet_dates(self):
+        report = self.render([{"name": "accounts", "start": "2020-01-01", "end": "2020-12-31"}], {
+            "period": {"name": "return", "start": "2025-04-06", "end": "2026-03-31"},
+            "fy1": {"year": "2025", "rate": "auto"}, "associated-companies": 0, "exempt-distributions": 0,
+        }, "01/06/20,1,Sales,Income:Sales,-1000\n,,,Bank,1000\n"
+           "01/07/25,2,Sales,Income:Sales,-60000\n,,,Bank,60000\n")
+        self.check_facts(report, "2020-12-31", CorporationTaxChargeable=190)
+        self.check_facts(report, "2026-03-31", FinancialYear1CoveredByTheReturn=2025,
+                         FY1FirstRateOfTax=25, FY1TaxAtFirstRate=15000, TaxPayable=12201.37)
 
     def test_split_profit_half_pound_and_exempt_distributions(self):
         # Two equal halves of an odd profit must still sum to box 315.
@@ -115,7 +148,8 @@ class MarginalRelief(unittest.TestCase):
         self.check_facts(report, "2024-09-30", TotalProfitsChargeableToCorporationTax=40001,
                          FY1AmountOfProfitChargeableAtFirstRate=20001, FY2AmountOfProfitChargeableAtFirstRate=20000,
                          FY1FirstRateOfTax=25, FY2FirstRateOfTax=25, CorporationTaxChargeable=10000.25,
-                         MarginalRateReliefForRingFenceTradesPayable=1900.05, TaxPayable=8100.20)
+                         # Each half gives £950.02375, rounded separately to £950.02.
+                         MarginalRateReliefForRingFenceTradesPayable=1900.04, TaxPayable=8100.21)
 
 
 if __name__ == "__main__":

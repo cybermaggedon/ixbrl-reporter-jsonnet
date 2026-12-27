@@ -40,27 +40,30 @@ def calculate(start, end, profits, associated, distributions):
     boundary = date(year + 1, 4, 1)
     first = min((boundary - start).days, days)
     share = Fraction(first, days)
-    if end < date(2023, 4, 1):
-        return share, 19, 19, 0
-
-    # CTA 2010 ss18B, 18D, 18L. Only the part from 1 April 2023 is
-    # eligible. With unchanged limits a full twelve months gets one band.
-    eligible = 1 - share if year == 2022 else 1
-    if end + timedelta(days=1) == anniversary and year >= 2023:
-        length = 1
-    else:
-        length = sum(Fraction(count, (date(fy + 1, 4, 1) - date(fy, 4, 1)).days)
-                     for fy, count in [(year, first), (year + 1, days - first)] if fy >= 2023)
-    lower = Fraction(50000, associated + 1) * length
-    upper = 5 * lower
     profits = int(profits)
-    augmented = (profits + Fraction(str(distributions))) * eligible
-    rate = 19 if augmented <= lower else 25
-    relief = 0
-    if lower < augmented < upper:
-        relief = Fraction(3, 200) * (upper - augmented) * profits * eligible / augmented
-    # Round only once, half up. Binary floats and round() both lose half-penny ties.
-    return share, 19 if year == 2022 else rate, rate if share < 1 else 19, int(relief * 100 + Fraction(1, 2))
+    augmented = profits + Fraction(str(distributions))
+
+    def portion(fy, count):
+        if not count or fy < 2023:
+            return 19, 0
+        # HMRC apportions profits by accounting days, but the limits by
+        # financial-year days (at least the length of the accounting period).
+        fy_days = (date(fy + 1, 4, 1) - date(fy, 4, 1)).days
+        lower = Fraction(50000 * count, max(fy_days, days) * (associated + 1))
+        upper = 5 * lower
+        part = augmented * Fraction(count, days)
+        if part <= lower:
+            return 19, 0
+        if part >= upper:
+            return 25, 0
+        # The taxable/augmented ratio is unchanged by apportionment.
+        # Round each year's relief to pence, half up, before summing.
+        relief = Fraction(3, 200) * (upper - part) * profits / augmented
+        return 25, int(relief * 100 + Fraction(1, 2))
+
+    rate1, pence1 = portion(year, first)
+    rate2, pence2 = portion(year + 1, days - first)
+    return share, rate1, rate2, pence1 + pence2
 
 
 def prepare(config):
@@ -99,6 +102,14 @@ def prepare(config):
                 rows["ct-profit-before-tax-" + key].get("values") != ref + key + ".profits"):
             raise ValueError("Do not override the financial year computations with automatic rates")
         options[key] = {"shares": {}, "profits": {}, "factors": {}, "description": key.upper()}
+
+    if not years[1]:
+        # The renderer tags whole worksheet rows. A split comparative can
+        # keep FY2 visible, but its zero return cell must not seed a second
+        # financial year in the CT600. Keep the figures in both totals.
+        for name in ("ct-profit-before-tax-fy2", "ct-tax-fy2"):
+            rows[name]["suppress-if-zero"] = True
+            config["report"]["taxonomy"]["tags"].pop(name, None)
 
     # Evaluate box 315 through the final computation graph, including all
     # user adjustments. The rates on the reference page are not inputs.

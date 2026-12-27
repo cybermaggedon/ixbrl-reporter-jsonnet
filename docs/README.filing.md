@@ -262,8 +262,10 @@ tax: {
 ```
 
 For a return crossing 1 April, also supply `fy2` with the second year
-and `"rate": "auto"`. The dates come from `tax.period`, not the statutory
-accounts or a manually entered FY split. Omit `fy2` for one year.
+and `"rate": "auto"`. Return facts use `tax.period`; set `accounting.periods`
+to the dates you want on the worksheets. Omit `fy2` for a single-year
+return. A comparative can still include a second financial year in its
+figures without creating FY2 facts for the return.
 
 Supply both inputs explicitly, even if zero. Count **other** associated
 companies, not the reporting company. Include only [qualifying exempt
@@ -283,9 +285,11 @@ jsonnet -J . example-ct/example-ct.jsonnet | python3 prepare-marginal-relief.py 
 ixbrl-reporter ct.json report ixbrl > ct.xhtml
 ```
 
-The preparer reads the ledger without posting anything. It evaluates the
-final whole-pound taxable profit after adjustments (box 315), selects the
-rates, and calculates relief (box 435) to the nearest penny, halves up.
+The preparer reads the ledger without posting anything. It apportions the
+final taxable profits (box 315) and exempt distributions by days, without
+rounding them for the limit tests. It compares each portion with that
+financial year's adjusted limits and selects its rate separately. It rounds
+each year's relief to the nearest penny, halves up, then adds them for box 435.
 It covers FY2017–2022 at 19% and the [standard rates from April 2023](https://www.gov.uk/guidance/corporation-tax-marginal-relief)
 through FY2027. For a return spanning 1 April 2023 only the later part
 qualifies. Use GBP and periods of at most 12 months.
