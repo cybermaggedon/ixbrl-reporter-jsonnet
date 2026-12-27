@@ -270,6 +270,10 @@ renderer references. Keep bills already transferred to `Accounts Payable`
 and refunds transferred to `Assets:VAT Repayments Due` separate. Set
 `"vat-refund-due": []` if there is no separate refund account.
 
+Separate refunds count only in the receivables movement. If `trade-payables`
+includes a parent of a refund account, map the individual payable accounts
+instead so that unrelated balances are not dropped.
+
 ## Key Computations
 
 ### Balance Sheet Computations

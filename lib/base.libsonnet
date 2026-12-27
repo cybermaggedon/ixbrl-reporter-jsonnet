@@ -27,14 +27,11 @@
 	with_elements(e):: self + { report +: { elements: e } },
 
 	include_computations(updates)::
-            local clib = import "lib/computations.libsonnet";
-	    local comps = clib.update(
-                self.report.computations,
-                updates
-	    );
+	    local clib = import "lib/computations.libsonnet";
 	    self + {
 		report +: {
-		    computations: comps
+		    // Inherited rows may depend on a backend selected later.
+		    computations: clib.update(super.computations, updates)
 		}
 	    },
 

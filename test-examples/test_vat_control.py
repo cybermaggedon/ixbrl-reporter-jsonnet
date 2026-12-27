@@ -13,28 +13,41 @@ from ixbrl_reporter.data_source import DataSource
 
 REPORT = '''
     local lib = (import "lib/frs102.libsonnet") + {
-        accounts +: { line_inputs +: { "vat-control": std.extVar("control") } },
+        accounts +: { line_inputs +: {
+            "vat-control": std.extVar("control"),
+            "trade-payables" +: std.extVar("payables"),
+        } },
     };
-    lib.components.frs102({}).with_accounts_kind("csv")
-        .with_metadata(import "test-examples/metadata.jsonnet")
+    lib.components.frs102({}).with_metadata(import "test-examples/metadata.jsonnet")
 '''
 
 
-def configure(paths):
+def configure(paths, *, payables=(), update=False):
+    report = REPORT + (".include_computations([])" if update else "") + '.with_accounts_kind("csv")'
     return subprocess.run([
-        "jsonnet", "-J", ".", "--ext-code", "control=" + json.dumps(paths), "-e", REPORT,
+        "jsonnet", "-J", ".", "--ext-code", "control=" + json.dumps(paths),
+        "--ext-code", "payables=" + json.dumps(payables), "-e", report,
     ], capture_output=True)
 
 
 class VatControl(unittest.TestCase):
-    def results(self, transactions, paths=("VAT:",)):
-        config = configure(paths)
+    def results(self, transactions, paths=("VAT:",), **options):
+        config = configure(paths, **options)
         self.assertEqual(config.returncode, 0, config.stderr)
         with tempfile.TemporaryDirectory() as tmp:
             book = Path(tmp) / "book.csv"
             book.write_text("Date,Transaction ID,Description,Full Account Name,Amount Num.\n" + transactions)
             source = DataSource(Config.makevalue(json.loads(config.stdout)), Accounts(book))
             return [source.perform_computations(period) for period in source.get_periods()]
+
+    def test_csv_selected_after_computation_update(self):
+        current, _ = self.results(
+            "01/06/20,1,Sale,Income:Sales,-200\n,,,VAT:Output:Sales,-40\n,,,Bank Accounts,240\n",
+            update=True,
+        )
+        self.assertEqual(current["creditors-within-1-year"].value, -40)
+        self.assertEqual(current["net-assets"].value, 200)
+        self.assertEqual(current["cash-at-end-of-year"].value, 240)
 
     def test_credit_becomes_debit_after_billing(self):
         # Moving last year's £30 VAT to a supplier bill is not a cash payment.
@@ -56,15 +69,27 @@ class VatControl(unittest.TestCase):
             self.assertEqual(result["cash-at-end-of-year"].value, cash)
 
     def test_separate_refund_survives_settlement(self):
-        current, prior = self.results(
-            "01/06/19,1,Input VAT,VAT:Input,5\n,,,Bank Accounts,-5\n"
-            "01/01/20,2,Refund due,VAT:Settlement:Input,-5\n,,,Assets:VAT Repayments Due,5\n",
-            ["VAT:Input", "VAT:Output", "VAT:Settlement"],
-        )
-        self.assertEqual(prior["vat-receivable"].value, 5)
-        self.assertEqual(current["vat-receivable"].value, 0)
-        self.assertEqual(current["vat-refund-due"].value, 5)
-        self.assertEqual(current["trade-and-other-receivables"].value, 0)
+        refund = "Assets:VAT Repayments Due"
+        for payable in (None, refund, refund + ":Pending"):
+            with self.subTest(payable=payable):
+                current, prior = self.results(
+                    "01/05/19,1,Sale,Income:Sales,-75\n,,,Bank Accounts,75\n"
+                    "01/06/19,2,Input VAT,VAT:Input,5\n,,,Bank Accounts,-5\n"
+                    f"01/01/20,3,Refund due,VAT:Settlement:Input,-5\n,,,{payable or refund},5\n",
+                    ["VAT:Input", "VAT:Output", "VAT:Settlement"],
+                    payables=[payable] if payable else [],
+                )
+                self.assertEqual(prior["vat-receivable"].value, 5)
+                self.assertEqual(current["vat-receivable"].value, 0)
+                self.assertEqual(current["vat-refund-due"].value, 5)
+                self.assertEqual(current["trade-and-other-receivables"].value, 0)
+                self.assertEqual(current["trade-payables"].value, 0)
+                self.assertEqual(current["cash-at-end-of-year"].value, 70)
+
+    def test_payables_parent_cannot_exclude_only_the_refund(self):
+        result = configure(["VAT:"], payables=["Assets"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"parent of a VAT control or refund account from trade-payables", result.stderr)
 
     def test_settled_pence_leave_neither_debtor_nor_creditor(self):
         for sign in (1, -1):

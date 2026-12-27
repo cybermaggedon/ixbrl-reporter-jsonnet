@@ -11,13 +11,13 @@ assert std.isArray(paths) && [p for p in paths if !std.isString(p) || p == "" ||
        && !std.startsWith(backend, "//") : "Use explicit account paths and backend for VAT control";
 assert [p for p in paths if std.length([q for q in paths if under(p, q)]) != 1] == [] :
     "Do not map overlapping VAT control accounts";
-local other(id) =
+local other(id, exclude=paths) =
     local accounts = lib.line_inputs(id);
     assert std.isArray(accounts) && [p for p in accounts if std.startsWith(p, "//")] == [] :
         "Use explicit account paths for " + id + " with VAT control";
-    local keep = [p for p in accounts if !covered(p, paths)];
-    assert [p for p in paths if covered(p, keep)] == [] :
-        "Remove the parent of a VAT control account from " + id;
+    local keep = [p for p in accounts if !covered(p, exclude)];
+    assert [p for p in exclude if covered(p, keep)] == [] :
+        "Remove the parent of a VAT control or refund account from " + id;
     keep;
 local refunds = other("vat-refund-due");
 // A settled control can leave floating-point dust. The renderer tests
@@ -33,9 +33,9 @@ local balance(row, accounts, side) = lib.sum(row.id, row.description).at_end() +
 
 // A change of sign can affect both working-capital rows in the same year.
 // Value the other accounts at each date too, as they may be foreign currency.
-local movement(row, side, extra=[]) =
+local movement(row, side, mapped) =
     // A separate refund account might already sit under a mapped debtor.
-    local all = std.set(other(row.id) + extra);
+    local all = std.set(mapped);
     local accounts = [p for p in all if [q for q in all if p != q && under(p, q)] == []];
     lib.sum(row.id, row.description).in_year() + {
         inputs: [
@@ -50,8 +50,9 @@ local movement(row, side, extra=[]) =
     if row.id == "debtors" || row.id == "trade-creditors" then row + { accounts: other(row.id) }
     else if row.id == "vat-refund-due" then balance(row, refunds, debit)
     else if row.id == "other-creditors" then balance(row, other(row.id), credit)
-    else if row.id == "trade-and-other-receivables" then movement(row, debit, refunds)
-    else if row.id == "trade-payables" then movement(row, credit)
+    // Separate refunds belong to receivables, never to both movements.
+    else if row.id == "trade-and-other-receivables" then movement(row, debit, other(row.id) + refunds)
+    else if row.id == "trade-payables" then movement(row, credit, other(row.id, paths + refunds))
     else row
     for row in rows
 ]
