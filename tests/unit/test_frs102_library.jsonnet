@@ -65,6 +65,19 @@ test.suite({
         expect: true
     },
 
+    testVatControlAccountBoundaries: {
+        local lib = frs102 + { accounts +: { line_inputs +: {
+            "vat-control": ["VAT"],
+            debtors: ["VAT:Input", "VAT fees", "Trade"],
+        } } },
+        local debtors(kind) = [
+            row.accounts for row in lib.components.frs102({}).with_accounts_kind(kind).report.computations
+            if row.id == "debtors"
+        ][0],
+        actual: [debtors("gnucash"), debtors("piecash"), debtors("csv")],
+        expect: [["VAT fees", "Trade"], ["VAT fees", "Trade"], ["Trade"]],
+    },
+
     // Test that FRS102 component has worksheets
     testFrs102HasWorksheets: {
         local mock_context = {

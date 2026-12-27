@@ -13,11 +13,17 @@ base + {
 		    "accounts-status": "none",
 		    "accounts-type": "none",
 		    "title": "none",
-		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
 		    "computations": comps($),
 		    "worksheets": ws,
 		},
+
+		local comps(lib) =
+		    local rows = (import "frs102/frc102-computations.jsonnet")(lib);
+		    local mapping = lib.accounts.line_inputs;
+		    if "vat-control" in mapping && mapping["vat-control"] != [] then
+		        (import "frs102/vat-control.libsonnet")(lib, rows, self)
+		    else rows,
 
 		with_accounting_standards(val):: self + {
 		    report +: { "accounting-standards": val }
