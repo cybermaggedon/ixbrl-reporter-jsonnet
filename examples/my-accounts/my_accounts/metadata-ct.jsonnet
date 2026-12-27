@@ -10,18 +10,7 @@
         "scale": 0,
         "currency-label": "\u00a3",
         "date": "2023-09-01",
-        "periods": [
-            {
-                "name": "2023/24",
-                "start": "2023-09-01",
-                "end": "2024-08-31"
-            },
-            {
-                "name": "2022/23",
-                "start": "2022-09-01",
-                "end": "2023-08-31"
-            }
-        ]
+        "periods": (import "metadata.jsonnet").accounting.periods,
     },
     "tax": {
         "utr": "1241241244",

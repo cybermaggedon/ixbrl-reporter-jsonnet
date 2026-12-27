@@ -17,16 +17,17 @@ calculate = runpy.run_path(str(PREPARE))["calculate"]
 REPORT = '''
     local lib = import "lib/uk-corptax.libsonnet";
     local periods = std.extVar("periods");
-    local c = {metadata: (import "test-examples/metadata-ct.jsonnet") + {
+    local sample = import "test-examples/metadata-ct.jsonnet";
+    local c = {metadata: sample + {
         accounting +: {periods: periods},
-        tax: std.extVar("tax"),
+        tax: {utr: sample.tax.utr} + std.extVar("tax"),
     }};
     lib.from_element_def({
         element: "corptax", title: "Tax", accounts_kind: "csv", accounts_file: "book.csv",
         elements: [{element: "composite", id: "report", elements: [
             {element: "detailed-profit-and-loss"}, {element: "tax-calculation"},
-        ] + (if std.extVar("automatic") then [
-            {element: "profits"}, {element: "tax-chargeable"},
+        ] + (if !std.extVar("worksheetsOnly") then [
+            {element: "front-page"}, {element: "profits"}, {element: "tax-chargeable"},
         ] else []),
         }],
     }, c).with_metadata(c.metadata)
@@ -61,14 +62,15 @@ class MarginalRelief(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate(date(2025, 4, 1), date(2026, 4, 1), 60000, 0, 0)
 
-    def render(self, periods, tax, transactions, *, automatic=True):
+    def render(self, periods, tax, transactions, *, worksheets_only=False, report=REPORT):
+        automatic = tax["fy1"]["rate"] == "auto"
         if automatic:
             tax = {"period": periods[0], **tax}
         config = subprocess.check_output([
-            "jsonnet", "-J", ".", "-e", REPORT,
+            "jsonnet", "-J", ".", "-e", report,
             "--ext-code", "periods=" + json.dumps(periods), "--ext-code", "tax=" + json.dumps(tax),
-            "--ext-code", "automatic=" + json.dumps(automatic),
-        ])
+            "--ext-code", "worksheetsOnly=" + json.dumps(worksheets_only),
+        ], stderr=subprocess.PIPE)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)
             (path / "book.csv").write_text("Date,Transaction ID,Description,Full Account Name,Amount Num.\n" + transactions)
@@ -171,10 +173,46 @@ class MarginalRelief(unittest.TestCase):
         report = self.render([{"name": "accounts", "start": "2024-01-01", "end": "2024-12-31"}], {
             "fy1": {"name": "FY1", "year": "2023", "start": "2024-01-01", "end": "2024-03-31", "rate": 19},
             "fy2": {"name": "FY2", "year": "2024", "start": "2024-04-01", "end": "2024-12-31", "rate": 25},
-        }, "01/07/24,1,Sales,Income:Sales,-36600\n,,,Bank,36600\n", automatic=False)
+        }, "01/07/24,1,Sales,Income:Sales,-36600\n,,,Bank,36600\n", worksheets_only=True)
         self.assertEqual(self.turnover(report), [("2024-12-31", 36600)])
         self.check_facts(report, "2024-12-31", FY1TaxAtFirstRate=1729, FY2TaxAtFirstRate=6875,
                          CorporationTaxChargeable=8604)
+
+    def test_manual_return_requires_matching_dates(self):
+        prior = {"name": "previous", "start": "2020-01-01", "end": "2020-12-31"}
+        current = {"name": "return", "start": "2024-01-01", "end": "2024-12-31"}
+        later = {"name": "later", "start": "2025-01-01", "end": "2025-12-31"}
+        tax = {
+            "fy1": {"name": "FY1", "year": "2023", "start": "2024-01-01", "end": "2024-03-31", "rate": 25},
+            "fy2": {"name": "FY2", "year": "2024", "start": "2024-04-01", "end": "2024-12-31", "rate": 25},
+        }
+        sales = ("01/06/20,1,Sales,Income:Sales,-1000\n,,,Bank,1000\n"
+                 "01/07/24,2,Sales,Income:Sales,-60000\n,,,Bank,60000\n")
+        explicit = dict(tax, period=current)
+        for dates, settings, message in [
+            ([prior], tax, b"Set metadata.tax.period explicitly"),
+            ([prior], explicit, b"first worksheet period must match"),
+            ([dict(current, start="2024-01-02")], explicit, b"first worksheet period must match"),
+            ([current, later], explicit, b"Comparative worksheets must end before"),
+        ]:
+            with self.subTest(dates=dates, message=message):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.render(dates, settings, sales)
+                self.assertIn(message, error.exception.stderr)
+
+        # A late override must not leave the original dates validated while
+        # changing the actual DPL to the earlier comparative.
+        for override in ['+ {metadata +: {accounting +: {periods: [periods[1]]}}}',
+                         '+ {metadata: c.metadata + {accounting +: {periods: [periods[1]]}}}']:
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                self.render([current, prior], explicit, sales, report=REPORT + override)
+            self.assertIn(b"first worksheet period must match", error.exception.stderr)
+
+        for period in (current, "//ref metadata.accounting.periods.0"):
+            report = self.render([current, prior], dict(tax, period=period), sales)
+            self.assertEqual(self.turnover(report), [("2024-12-31", 60000), ("2020-12-31", 1000)])
+            self.check_facts(report, "2024-12-31", TotalProfitsChargeableToCorporationTax=60000,
+                             TaxPayable=15000)
 
     def test_split_profit_half_pound_and_exempt_distributions(self):
         # Two equal halves of an odd profit must still sum to box 315.

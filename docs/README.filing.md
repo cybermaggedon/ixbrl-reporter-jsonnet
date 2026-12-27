@@ -302,9 +302,12 @@ JSON has unresolved references and cannot be rendered directly.
 
 ### 5.2 Setting a rate manually
 
-For manual-rate reports containing only worksheets, omitting `tax.period`
-uses the first accounting period. Supply `tax.period` explicitly for a
-return or when using automatic rates.
+Manual returns require an explicit `tax.period` in Jsonnet. Give it the
+same start and end as `accounting.periods[0]`, or explicitly reference
+that period with `"period": "//ref metadata.accounting.periods.0"`.
+Include the detailed profit and loss worksheet. Comparatives must end
+earlier: `ct600` takes turnover (box 145) from the latest worksheet period.
+Only reports containing just worksheets can omit `tax.period`.
 
 Recent library versions read the rate from the CT metadata; the same
 value drives both the tax computation and the box 340/390 rate facts,
@@ -312,6 +315,7 @@ so they cannot disagree:
 
 ```jsonnet
 "tax": {
+    "period": { "name": "Return", "start": "2025-04-06", "end": "2026-03-31" },
     "fy1": {
         "name": "FY1",
         "year": "2025",
