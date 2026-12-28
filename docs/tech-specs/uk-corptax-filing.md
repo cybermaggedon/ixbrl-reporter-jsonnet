@@ -210,6 +210,7 @@ These display detailed computation breakdowns:
 | 155 | `ct-trading-profits` |
 | 160/285 | `ct-trading-losses-brought-forward` |
 | 165 | `ct-net-trading-profits` |
+| 170 | `profits-and-gains-from-non-trading-loan-relationships` on the [tax worksheet](../README.filing.md#6-non-trade-income-bank-interest-and-ct600-box-170) |
 | 235 | `profits-before-other-deductions-and-reliefs` |
 | 300 | `profits-before-charges-and-group-relief` |
 | 315 | `total-profits-chargeable-to-corporation-tax` |
@@ -258,13 +259,13 @@ These display detailed computation breakdowns:
 | `rnd-qualifying-expenditure` | group | R&D qualifying costs |
 | `rnd-enhanced-expenditure` | factor(1.3) | R&D enhanced at 130% |
 | `profit-loss-per-accounts` | sum | Profit per accounts |
-| `ct-trading-profits-raw` | group | Taxable profits before rounding |
+| `ct-trading-profits-raw` | group | Adjusted trading profit or loss before rounding |
 
 ### Tax Calculation
 
 | ID | Type | Description |
 |----|------|-------------|
-| `ct-trading-profits` | round | Taxable profits (rounded) |
+| `ct-trading-profits` | round | Taxable trading profits (rounded) |
 | `ct-trading-losses` | sum | Trading losses |
 | `ct-net-trading-profits` | sum | Profits after losses b/f |
 | `ct-profit-before-tax-fy1` | apportion | FY1 profit (apportioned) |

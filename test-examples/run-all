@@ -17,6 +17,8 @@ cfgs="unaud-micro.jsonnet unaud-micro-rev.jsonnet aud-micro.jsonnet
     unaud-full-rev.jsonnet aud-full.jsonnet aud-full-rev.jsonnet
     ct.jsonnet esef-en.jsonnet esef-fr.jsonnet"
 
+python3 test-examples/test_non_trading_interest.py || exit 1
+
 for cfg in ${cfgs}
 do
     echo ${cfg}...

@@ -121,15 +121,6 @@ function(accts)
 	.segment("countries-regions", "UK"),
     
     accts.library.line(
-	"interest-income",
-	"Interest income"
-    )
-	.in_year()
-//	.segment("activity", "m")
-	.segment("detailed-analysis", "item5")
-	.segment("countries-regions", "UK"),
-    
-    accts.library.line(
 	"other-income",
 	"Other income"
     )
