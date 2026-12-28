@@ -239,7 +239,21 @@
 
     round(id, description):: $.computation(id, description) + {
 	kind: "round",
-	down():: self + { direction: "down" },
+	// ixbrl-reporter through 1.3.1 truncates the raw float with int().
+	// Remove sub-millionth noise before truncation, not real fractions
+	// such as a 130% deduction. Both power-of-two rescalings are exact.
+	down():: self + {
+	    local amount = super.input,
+	    local scale = std.pow(2, 20),
+	    direction: "down",
+	    input: {
+	        kind: "factor", factor: 1 / scale,
+	        input: {
+	            kind: "round", direction: "nearest",
+	            input: { kind: "factor", factor: scale, input: amount },
+	        },
+	    },
+	},
 	up():: self + { direction: "up" },
 	nearest():: self + { direction: "nearest" },
         input: $.compound_inputs(self.id),
