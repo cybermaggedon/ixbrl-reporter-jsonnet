@@ -121,9 +121,8 @@
 	"other-creditors": [
 	    "VAT:Output",
 	    "VAT:Settlement:Output",
-	    "Liabilities:Credit Cards",
-	    "Liabilities:Owed Corporation Tax"
-        ],
+	    "Liabilities:Credit Cards"
+        ] + self["tax-payable-movement"],
 
 	"share-capital-equity": [
 	    "Equity:Shareholdings"
@@ -163,8 +162,8 @@
 	    "Equity:Shareholdings"
         ],
 
-	"corporation-tax-paid": [
-	    "Equity:Corporation Tax"
+	"tax-payable-movement": [
+	    "Liabilities:Owed Corporation Tax"
         ],
 
 	"depreciation-adjustment": [
@@ -184,8 +183,7 @@
 	"trade-payables": [
 	    "Accounts Payable",
 	    "VAT:Output",
-	    "VAT:Settlement:Output",
-	    "Liabilities:Owed Corporation Tax"
+	    "VAT:Settlement:Output"
         ],
 
 	"proceeds-sale-equipment": [
@@ -247,10 +245,6 @@
 	    "Equity:Corporation Tax",
 	    "Equity:Dividends"
         ],
-
-        "income-tax-paid": [
-	    "Equity:Corporation Tax"
-	],
 
 	"financial-items-adjustment": [
 	    "Income:Interest",
@@ -400,6 +394,11 @@
 	    "shares-at-start",
 	    "shares-issued"
 	],
+
+	// Both cash-flow statements report cash paid, not tax accrued.
+	// An increase in tax owed offsets the signed expense.
+	"corporation-tax-paid": ["tax", "tax-payable-movement"],
+	"income-tax-paid": ["income-tax", "tax-payable-movement"],
 
 	"cash-inflow": [
 	    "profit"
