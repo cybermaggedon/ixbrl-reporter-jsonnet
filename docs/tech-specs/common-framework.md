@@ -224,6 +224,57 @@ After calling `from_element_def()`, chain these methods:
 .include_computations(comp_updates)
 ```
 
+### GnuCash currency trading accounts
+
+For UK accounts and corporation tax reports, opt in when the book uses
+GnuCash's trading accounts for currency exchange:
+
+```jsonnet
+.with_currency_trading()  // Trading:CURRENCY, including all currencies below it
+```
+
+Generate each report's JSON through the read-only preparation step, from
+the directory where the configured book path resolves:
+
+```sh
+jsonnet -J . accounts.jsonnet | python3 prepare-currency-trading.py > accounts.json
+ixbrl-reporter accounts.json report ixbrl > accounts.xhtml
+```
+
+Use `.with_currency_trading(account="Trading:Currency")` for a different
+currency subtree. Rebuild after every book or price change. Unprepared
+output has unresolved references and cannot be rendered directly.
+
+This option supports currency-only trading transactions. A share purchase
+can post its currency leg under `Trading:CURRENCY` even though the shares
+are held elsewhere. Preparation checks securities and foreign-currency
+income, expense and equity postings through the last reporting date, including
+the history behind opening balances. A separate tax period only extends
+that date if the report actually computes facts for it.
+
+Keep income, expense and equity accounts in the reporting currency.
+Foreign bank accounts, invoices and payments are supported, but a USD expense against a
+USD bank account can leave earlier trading splits in place after all the
+dollars have been spent. For example, if you spend $100 worth £80, use a
+$100 bank credit and an £80 debit to a GBP expense account. Preparation
+rejects postings to foreign income, expense and equity accounts rather than
+report a fictitious gain or loss. Unused accounts are fine. Do not also post the
+exchange result to income or expenses.
+
+With `ixbrl-reporter` 1.3.0 or later, supply prices into the reporting
+currency for opening and closing balances. The change in the translated
+trading balance goes to profit, not turnover. Reserves include the closing
+balance. The tax calculation assumes trading FX.
+
+For the cash-flow statement, map `cash-at-start-of-year` to the cash and
+cash-equivalent accounts included in closing cash. Working capital uses
+opening and closing valuations. The separate exchange effect on cash is
+the change in cash less actual receipts and payments. Preparation uses
+booked reporting-currency amounts or, for movements denominated entirely
+in foreign currency, the last price on or before the transaction date.
+Reports without the cash-flow worksheet do not require transaction-date
+prices for these calculations.
+
 ### Contexts
 ```jsonnet
 .delete_context("previous-period")
@@ -340,13 +391,19 @@ Use the provided Makefiles:
 # From the repository root
 make -f Makefile.example-ct
 
-# From another directory
-make -f Makefile.example-ct JSONNET_DATA=../ixbrl-reporter-jsonnet
+# From a sibling directory
+make -C ../ixbrl-reporter-jsonnet -f Makefile.example-ct
 ```
 
-The Makefile runs:
-1. `jsonnet <input>.jsonnet -J <library-path> -o <output>.json`
-2. `ixbrl-reporter <output>.json report ixbrl > <output>.xhtml`
+For example, the standard corporation tax build runs:
+
+```sh
+jsonnet -J . example-ct/example-ct.jsonnet > example-ct.json
+ixbrl-reporter example-ct.json report ixbrl > example-ct.xhtml
+```
+
+If you enable currency trading, use the [preparation pipeline](#gnucash-currency-trading-accounts)
+above before rendering.
 
 ## Data Flow
 

@@ -11,6 +11,8 @@ python3 test-examples/test_round_down.py || exit 1
 log=test-examples/log
 output=test-examples/output
 
+python3 test-examples/test_currency_trading.py || exit 1
+
 mkdir -p ${output}
 
 python3 test-examples/test_director_loans.py || exit 1
