@@ -24,11 +24,8 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 
     accts.group("ct-turnover", "Turnover / revenue").in_year(),
 
-    accts.group("gross-profit-raw", "Gross profit unrounded").in_year(),
-    
-    accts.round("gross-profit-round", "Gross profit")
-	.down()
-	.in_year(),
+    // Keep pence in profit per accounts. Round taxable profit after adjustments.
+    accts.sum("gross-profit-raw", "Gross profit").in_year(),
 
     accts.line("salaries", "Salaries")
 	.in_year()
