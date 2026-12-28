@@ -156,6 +156,11 @@ The `metadata.jsonnet` file must include corporation tax specific fields:
 
 The `fy1` and `fy2` fields define how profits are apportioned across HMRC financial years (April to March).
 
+The front page takes the accounts dates from `accounting.periods[0]` by default.
+If the computation worksheets cover only part of the statutory accounts, set
+`accounting.statutory-period` to the full accounts period (`start` and `end`).
+Keep `tax.period` and the financial-year split limited to the return period.
+
 ## Available Report Elements
 
 ### Fact Table Elements
