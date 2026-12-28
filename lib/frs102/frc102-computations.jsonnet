@@ -64,6 +64,7 @@ function(accts)
 
     accts.sum("fixed-assets", "Fixed Assets")
 	.at_end()
+	.suppress_if_zero()
 	.note("equipment-note"),
 
     accts.line("debtors", "Debtors").at_end(),
@@ -72,12 +73,14 @@ function(accts)
 
     accts.line("bank", "Bank").at_end(),
 
-    accts.sum("current-assets", "Current Assets").at_end(),
+    accts.sum("current-assets", "Current Assets")
+	.at_end()
+	.suppress_if_zero(),
 
     accts.group(
 	"prepayments-and-accrued-income",
 	"Prepayments and Accrued Income"
-    ).at_end(),
+    ).at_end().suppress_if_zero(),
 
     accts.line("trade-creditors", "Trade Creditors").at_end(),
 
@@ -88,6 +91,7 @@ function(accts)
 	"Creditors: falling due within one year"
     )
 	.at_end()
+	.suppress_if_zero()
 	.segment("matures", "within-1-year"),
 
     accts.sum("net-current-assets", "Net Current Assets").at_end(),
@@ -102,15 +106,17 @@ function(accts)
 	"Creditors: falling due after one year"
     )
 	.at_end()
+	.suppress_if_zero()
 	.segment("matures", "after-1-year"),
 
     accts.sum("provisions-for-liabilities", "Provisions For Liabilities")
-	.at_end(),
+	.at_end()
+	.suppress_if_zero(),
 
     accts.group(
 	"accruals-and-deferred-income",
         "Accrued liabilities and deferred income"
-    ).at_end(),
+    ).at_end().suppress_if_zero(),
 
     accts.sum("net-assets", "Net Assets").at_end(),
 
