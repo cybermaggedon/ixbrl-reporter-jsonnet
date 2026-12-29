@@ -26,7 +26,7 @@ The report includes all required CT filing elements:
 1. **Front page** - Summary information
 2. **Capital allowances** - Depreciation and allowances calculations
 3. **Profits** - Trading profit calculations
-4. **Losses** - Loss relief and carried forward losses
+4. **Losses** - UK trading losses
 5. **Tax chargeable** - Final tax liability calculation
 6. **Research & Development** - R&D expenditure and enhanced allowances
 7. **DPL Statement** - Detailed profit & loss with regulatory tagging
