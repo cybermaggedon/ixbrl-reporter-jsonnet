@@ -14,15 +14,6 @@
 			"computation": "ct-trading-losses",
 			"kind": "computation",
 			"period-config": "metadata.tax.period"
-		    },
-		    {
-			"id": "losses-from-miscellaneous-transactions",
-			"context": "report-period",
-			"description": "Losses from miscellaneous transactions",
-			"field": "820",
-			"value": 0,
-			"kind": "money",
-			"period-config": "metadata.tax.period"
 		    }
 		]
 	    }
