@@ -12,9 +12,15 @@ base + {
 		report +: {
 		    local comps = import "uk-corptax/ct-computations.jsonnet",
 		    local ws = import "uk-corptax/ct-worksheets.jsonnet",
-		    "computations": comps($),
+		    "computations": comps(
+			$,
+			if std.objectHas(c, "metadata") then c.metadata else {}
+		    ),
 		    "worksheets": ws
 		},
+
+		with_non_trading_interest(bank=[], non_bank=[])::
+		    (import "uk-corptax/non-trading-interest.libsonnet")($, self, bank, non_bank),
 
 		with_accounting_standards(val):: self + {
 		    report +: { "accounting-standards": val }
@@ -27,6 +33,9 @@ base + {
 		with_accounts_type(val):: self + {
 		    report +: { "accounts-type": val }
 		},
+
+		with_currency_trading(account="Trading:CURRENCY")::
+		    (import "gnucash-trading.libsonnet")($, self, account, dpl=true),
 
 		with_title(val):: self + {
 		    report +: { "title": val }

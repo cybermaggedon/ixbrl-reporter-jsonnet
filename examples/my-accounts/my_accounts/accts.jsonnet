@@ -16,8 +16,8 @@ local elts = {
     // Accounts status = no audit, no accountants report
     "accounts_status": "audit-exempt-no-accountants-report",
 
-    // Abridged
-    "accounts_type": "abridged-accounts",
+    // The Companies House copy omits the profit and loss account.
+    "accounts_type": "filleted-accounts",
 
     // Title of report
     "title": "Unaudited Micro-Entity Accounts",

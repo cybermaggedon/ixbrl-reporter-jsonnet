@@ -383,13 +383,13 @@
         {
             "id": "period-start",
             "kind": "date",
-            "context": "report-date",
+            "context": "end-of-reporting-period",
             "config": "metadata.accounting.periods.0.start"
         },
         {
             "id": "period-end",
             "kind": "date",
-            "context": "report-date",
+            "context": "end-of-reporting-period",
             "config": "metadata.accounting.periods.0.end"
         },
         {
@@ -772,6 +772,7 @@
         "small-company-provisions": "expand:~{accounts-prepared-small-company-regime= These accounts have been prepared in accordance with the provisions applicable to companies subject to the small companies regime.}",
         "members-agreed-abridged-accounts": "expand:~{members-agreed-abridged-accounts= All of the members of ~[company-name] have consented to the preparation of the Abridged Statement of Financial Position and the Abridged Income Statement for the year ended ~[period-end] in accordance with Section 444(2A) of the Companies Act 2006.}",
         "no-audit-required": "expand:~{members-not-required-audit=The members have not required the company to obtain an audit of its financial statements for the accounting period in accordance with section 476.}",
+        "reporting-period": "expand:For the period from ~[period-start] to ~[period-end]",
         "small-company-audit-exempt": "expand:~{small-company-exempt-from-audit=For the accounting period ending ~[period-end] the company was entitled to exemption from audit under section 477 of the Companies Act 2006 relating to small companies.}",
         "software-version": "expand:These accounts were generated using ~[software-name] version ~[software-version]."
     },
@@ -796,6 +797,7 @@
 	"net-cash-from-investing-activities": true,
 	"interest-paid": true,
 	"interest-expense": true,
+	"tax": true,
 	"corporation-tax-paid": true,
 	"dividends-paid": true,
 	"trade-and-other-receivables": true
@@ -835,6 +837,10 @@
         "depreciation": "uk-core:DepreciationAmortisationImpairmentExpense",
         "depreciation-total": "uk-core:AccumulatedDepreciationImpairmentPropertyPlantEquipment",
         "depreciation-charge": "uk-core:IncreaseFromDepreciationChargeForYearPropertyPlantEquipment",
+        "director-loan-advances": "uk-direp:AdvancesCreditsMadeInPeriodDirectors",
+        "director-loan-repayments": "uk-direp:AdvancesCreditsRepaidInPeriodDirectors",
+        "director-loan-outstanding": "uk-direp:AdvancesCreditsDirectors",
+        "director-loan-terms": "uk-direp:GeneralDescriptionAdvancesCreditsToDirectorsIncludingTermsInterestRates",
         "entity-legal-country": "uk-bus:CountryFormationOrIncorporation",
         "entity-legal-date": "uk-bus:DateFormationOrIncorporation",
         "entity-legal-form": "uk-bus:LegalFormEntity",
@@ -1013,6 +1019,7 @@
             "map": {
                 "abbreviated-accounts": "uk-bus:AbbreviatedAccounts",
                 "abridged-accounts": "uk-bus:AbridgedAccounts",
+                "filleted-accounts": "uk-bus:FilletedAccounts",
                 "full-accounts": "uk-bus:FullAccounts"
             }
         },

@@ -5,7 +5,7 @@
 // of companies with securities admitted to trading on EU regulated markets
 
 // Import the ESEF English language library
-local l = import "lib/esef-en.libsonnet";
+local l = (import "lib/esef-en.libsonnet") + { accounts +: import "example-accts/cash.libsonnet" };
 
 local notes = {
     "id": "notes",
