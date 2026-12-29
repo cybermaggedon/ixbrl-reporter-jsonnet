@@ -31,6 +31,16 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.in_year()
 	.segment("expense-type", "administrative-expenses"),
 
+    accts.line("social-security-costs", "Employer's National Insurance")
+	.in_year()
+	.suppress_if_zero()
+	.segment("expense-type", "administrative-expenses") + {
+	    local under(a, b) = std.startsWith(a + ":", b + ":"),
+	    assert [nic for nic in self.accounts for pay in accts.line_inputs("salaries")
+		    if under(nic, pay) || under(pay, nic)] == [] :
+		"Use separate accounts for salaries and social-security-costs",
+	},
+
     accts.line("pensions", "Pension contributions")
 	.in_year()
 	.segment("expense-type", "administrative-expenses"),
@@ -67,7 +77,11 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 	.in_year()
 	.segment("expense-type", "administrative-expenses"),
 
-    accts.group("total-costs", "Total costs").in_year(),
+    accts.group("total-costs", "Total costs").in_year() + {
+	// A pre-split cost list would silently drop employer NIC.
+	assert !std.member(self.inputs, "salaries") || std.count(self.inputs, "social-security-costs") == 1 :
+	    "Include social-security-costs exactly once alongside salaries in total-costs",
+    },
 
     accts.group("profit-before-tax", "Net profit before tax")
 	.in_year(),

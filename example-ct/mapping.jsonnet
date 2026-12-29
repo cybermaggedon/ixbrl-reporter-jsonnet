@@ -34,17 +34,7 @@
 
 	// Add depreciation, entertainment and shipping to expenses
 	// in the DPL
-	"total-costs": [
-	    "salaries",
-	    "pensions",
-	    "accountancy",
-	    "bank-charges",
-	    "office",
-	    "software-expenses",
-	    "subscriptions-costs",
-	    "sundries",
-	    "telecoms",
-	    "travel",
+	"total-costs" +: [
 	    "depreciation",
 	    "entertainment",
 	    "shipping",

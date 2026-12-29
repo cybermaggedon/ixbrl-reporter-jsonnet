@@ -3,7 +3,10 @@
     line_inputs:: {
 
 	salaries: [
-	    "Expenses:Emoluments:Employees",
+	    "Expenses:Emoluments:Employees"
+	],
+
+	"social-security-costs": [
 	    "Expenses:Emoluments:Employer's NICs"
 	],
 
@@ -471,6 +474,7 @@
 
 	"total-costs": [
 	    "salaries",
+	    "social-security-costs",
 	    "pensions",
 	    "accountancy",
 	    "bank-charges",

@@ -74,6 +74,10 @@
 	    "Expenses:Payroll Expenses:Gifts and Trivial Benefits",
 	],
 
+	"social-security-costs": [
+	    "Expenses:Taxes:NI Contributions",
+	],
+
 	"salaries-expense": [
 	    "Expenses:Payroll Expenses:Salaries and wages",
 	    "Expenses:Payroll Expenses:Gifts and Trivial Benefits",
@@ -99,7 +103,6 @@
 	    "Expenses:Taxes:Capital Gains Tax",
 	    "Expenses:Taxes:Interest charged",
 	    "Expenses:Taxes:Local Taxes",
-	    "Expenses:Taxes:NI Contributions",
 	    "Expenses:Taxes:Other Taxes",
 	    "Expenses:Taxes:Property Taxes",
 	    "Expenses:Taxes:VAT",
@@ -195,6 +198,7 @@
 
 	"total-costs": [
 	    "salaries",
+	    "social-security-costs",
 	    "pensions",
 	    "accountancy",
 	    "bank-charges",
