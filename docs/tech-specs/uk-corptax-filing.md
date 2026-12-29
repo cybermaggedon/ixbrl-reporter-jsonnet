@@ -22,7 +22,7 @@ The report is organised into sections that mirror the CT600 form structure. The 
 ├─────────────────────────────────────────┤
 │ Profits and Gains (boxes 155-315)       │  ← Trading profits, losses, reliefs
 ├─────────────────────────────────────────┤
-│ Losses (boxes 780-830)                  │  ← Trading and capital losses
+│ Losses (boxes 780 and 820)              │  ← UK trading and miscellaneous losses
 ├─────────────────────────────────────────┤
 │ Tax Chargeable (boxes 330-525)          │  ← FY split, rates, tax payable
 ├─────────────────────────────────────────┤
@@ -172,7 +172,7 @@ These display key values with CT600 box references:
 | `front-page` | 1, 3, 30, 35 | Company name, UTR, return period |
 | `capital-allowances` | 690 | Annual investment allowance |
 | `profits` | 155-315 | Trading profits, losses brought forward, reliefs |
-| `losses` | 780-830 | Trading losses, capital losses |
+| `losses` | 780, 820 | UK trading losses and losses from miscellaneous transactions |
 | `tax-chargeable` | 330-525 | Financial year split, tax rates, tax payable |
 | `research-dev-enhanced-expenditure` | - | R&D qualifying and enhanced expenditure |
 
@@ -215,11 +215,15 @@ These display detailed computation breakdowns:
 | 300 | `profits-before-charges-and-group-relief` |
 | 315 | `total-profits-chargeable-to-corporation-tax` |
 
-### Losses (Boxes 780-830)
+### Losses (Boxes 780 and 820)
 
-| Box | Computation |
+| Box | Reported amount |
 |-----|-------------|
 | 780 | `ct-trading-losses` |
+| 820 | Losses from miscellaneous transactions (fixed at £0.00) |
+
+The report does not calculate or display losses from overseas trades, UK or
+overseas property businesses, capital losses or losses on intangible fixed assets.
 
 ### Tax Chargeable (Boxes 330-525)
 

@@ -31,6 +31,16 @@ test.suite({
         expect: true
     },
 
+    testNoUntaggedLossAmounts: {
+        local losses = (import "lib/uk-corptax/losses.libsonnet").element({}),
+        actual: [
+            fact.field
+            for fact in losses.elements[0].facts
+            if !std.objectHas(taxonomy.tags, if fact.kind == "computation" then fact.computation else fact.id)
+        ],
+        expect: []
+    },
+
     // Test management expenses context (CT-specific)
     testManagementExpensesContext: {
         local mgmt_contexts = std.filter(function(ctx) ctx.id == 'management-expenses-period', taxonomy.contexts),
