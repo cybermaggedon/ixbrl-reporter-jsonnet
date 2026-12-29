@@ -121,9 +121,8 @@
 	"other-creditors": [
 	    "VAT:Output",
 	    "VAT:Settlement:Output",
-	    "Liabilities:Credit Cards",
-	    "Liabilities:Owed Corporation Tax"
-        ],
+	    "Liabilities:Credit Cards"
+        ] + self["tax-payable-movement"],
 
 	"share-capital-equity": [
 	    "Equity:Shareholdings"
@@ -163,8 +162,8 @@
 	    "Equity:Shareholdings"
         ],
 
-	"corporation-tax-paid": [
-	    "Equity:Corporation Tax"
+	"tax-payable-movement": [
+	    "Liabilities:Owed Corporation Tax"
         ],
 
 	"depreciation-adjustment": [
@@ -184,8 +183,7 @@
 	"trade-payables": [
 	    "Accounts Payable",
 	    "VAT:Output",
-	    "VAT:Settlement:Output",
-	    "Liabilities:Owed Corporation Tax"
+	    "VAT:Settlement:Output"
         ],
 
 	"proceeds-sale-equipment": [
@@ -248,10 +246,6 @@
 	    "Equity:Dividends"
         ],
 
-        "income-tax-paid": [
-	    "Equity:Corporation Tax"
-	],
-
 	"financial-items-adjustment": [
 	    "Income:Interest",
 	    "Expenses:Interest Paid"
@@ -266,6 +260,9 @@
         ],
 
 	"ct-trading-losses-brought-forward": [
+	],
+
+	"marginal-rate-relief-for-ring-fence-trades-payable": [
 	],
 	
     },
@@ -398,6 +395,11 @@
 	    "shares-issued"
 	],
 
+	// Both cash-flow statements report cash paid, not tax accrued.
+	// An increase in tax owed offsets the signed expense.
+	"corporation-tax-paid": ["tax", "tax-payable-movement"],
+	"income-tax-paid": ["income-tax", "tax-payable-movement"],
+
 	"cash-inflow": [
 	    "profit"
 	],
@@ -465,13 +467,7 @@
 	    "income"
 	],
 
-
-	// CT600 wants turnover as whole pounds.  This is the
-	// un-rounded form.
-
 	"gross-profit-raw": [ "ct-turnover" ],
-
-	"gross-profit-round": "gross-profit-raw",
 
 	"total-costs": [
 	    "salaries",
@@ -487,7 +483,7 @@
 	],
 
 	"profit-before-tax": [
-	    "gross-profit-round",
+	    "gross-profit-raw",
 	    "total-costs"
 	],
 
@@ -546,15 +542,23 @@
 	    "profits-before-other-deductions-and-reliefs"
 	],
 
-	"total-profits-chargeable-to-corporation-tax": [
+	"total-profits-chargeable-to-corporation-tax-raw": [
 	    "profits-before-charges-and-group-relief"
 	],
 
-	"ct-profit-before-tax-fy1-raw": "ct-net-trading-profits",
+	// The FY rows (CT600 boxes 335/385) apportion box 315, the total
+	// profits chargeable to Corporation Tax -- not just the trading
+	// profits.  The two only coincide while the computation set has
+	// no non-trade income (chargeable gains, non-trading loan
+	// relationship credits, property income).
+	"total-profits-chargeable-to-corporation-tax":
+	    "total-profits-chargeable-to-corporation-tax-raw",
+
+	"ct-profit-before-tax-fy1-raw": "total-profits-chargeable-to-corporation-tax",
 
 	"ct-profit-before-tax-fy1": "ct-profit-before-tax-fy1-raw",
 
-	"ct-profit-before-tax-fy2-raw": "ct-net-trading-profits",
+	"ct-profit-before-tax-fy2-raw": "total-profits-chargeable-to-corporation-tax",
 
 	"ct-profit-before-tax-fy2": "ct-profit-before-tax-fy2-raw",
 
@@ -572,7 +576,8 @@
 	],
 
 	"corporation-tax-chargeable-payable": [
-	    "ct-tax-total"
+	    "ct-tax-total",
+	    "marginal-rate-relief-for-ring-fence-trades-payable"
 	],
 
 	"net-corporation-tax-payable": [

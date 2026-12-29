@@ -3,7 +3,7 @@ function(accts)
 
     accts.library.line(
 	"depreciation",
-	"Depreciaton"
+	"Depreciation"
     )
 	.in_year()
         .segment("expense-type", "administrative-expenses"),
@@ -118,15 +118,6 @@ function(accts)
 	.in_year()
 //	.segment("activity", "m")
 	.segment("detailed-analysis", "item4")
-	.segment("countries-regions", "UK"),
-    
-    accts.library.line(
-	"interest-income",
-	"Interest income"
-    )
-	.in_year()
-//	.segment("activity", "m")
-	.segment("detailed-analysis", "item5")
 	.segment("countries-regions", "UK"),
     
     accts.library.line(

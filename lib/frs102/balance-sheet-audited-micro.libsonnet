@@ -30,6 +30,7 @@
 			{
                             "worksheet": "balance-sheet"
 			},
+			(import "director-loans.libsonnet").slot,
 			{
                             "element": {
 				"id": "balance-sheet-notes",

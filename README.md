@@ -33,11 +33,9 @@ Use whatever comes with your OS to install `jsonnet`.
 
 ### UK micro-entity accounts for Companies House filing example
 
-This is for an FRS-105 / Unaudited micro-entity annual accounts report.
-This is appropriate for filing with UK Companies House as an annual report.
-The micro-entity report is kinda bare, an abridged balance sheet.  Companies
-are still 'supposed' to product a non-abridger report for members, which
-this would not meet.
+This example produces a filleted copy of unaudited FRS 105 micro-entity
+accounts for Companies House. It omits the profit and loss account, so it
+does not replace the full accounts required for members and HMRC.
 
 FRS-102/FRS-105 does not include a great deal of detail for profit/loss
 detailed expenses.  Those details wouldn't appear in the accounts anyway, so
@@ -166,6 +164,6 @@ professional.
 
 ## License
 
-Copyright (c) Cyberapocalypse Limited, 2025
+Copyright (c) cybermaggedon, 2024-2026
 Licenced under the GPL version 3 licence, see the [LICENSE](LICENCE) file
 
