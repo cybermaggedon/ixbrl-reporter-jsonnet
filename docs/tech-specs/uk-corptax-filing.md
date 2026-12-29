@@ -261,6 +261,13 @@ These display detailed computation breakdowns:
 | `profit-loss-per-accounts` | sum | Profit per accounts |
 | `ct-trading-profits-raw` | group | Adjusted trading profit or loss before rounding |
 
+The trade subtotal includes all adjustments and retains pence. Each period
+uses `ct-comp:AdjustedProfitForThePeriod` for a profit or zero, or
+`ct-comp:AdjustedLossOfPeriod` for the positive magnitude of a loss.
+The whole-pound company profit remains `ct-comp:AdjustedTradingProfitOfThisPeriod`.
+Use a version of ixbrl-reporter that supports `tags-by-sign`. Versions
+through 1.3.2 leave the subtotal untagged.
+
 ### Tax Calculation
 
 | ID | Type | Description |

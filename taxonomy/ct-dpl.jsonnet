@@ -179,8 +179,15 @@
         "http://www.hmrc.gov.uk/schemas/ct/comp/2025-01-01/ct-comp-2025.xsd",
         "https://xbrl.frc.org.uk/dpl/2026-01-01/dpl-2026-01-01.xsd"
     ],
+    "tags-by-sign": {
+        "ct-trading-profits-raw": {
+            "non-negative": "adjusted-profit-for-the-period",
+            "negative": "adjusted-loss-of-period"
+        }
+    },
     "sign-reversed": {
         "accountancy": true,
+        "adjusted-loss-of-period": true,
         "administrative-expenses": true,
         "annual-investment-allowance": true,
         "ct-annual-investment-allowance": true,
