@@ -1,11 +1,11 @@
 
-local l = import "lib/frs102.libsonnet";
+local l = (import "lib/frs102.libsonnet") + { accounts +: import "example-accts/cash.libsonnet" };
 
 local elts = {
     "element": "frs102",
     "accounting_standards": "micro-entities",
     "accounts_status": "audited",
-    "accounts_type": "abridged-accounts",
+    "accounts_type": "filleted-accounts",
     "title": "Audited Micro-Entity Accounts",
     "accounts_file": "example2.gnucash",
     "accounts_kind": "piecash",
