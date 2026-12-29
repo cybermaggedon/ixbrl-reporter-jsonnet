@@ -132,7 +132,10 @@ local fy2_rate = if std.objectHas(metadata, "tax")
 
     accts.group("ct-trading-profits-raw", "Adjusted trading profit or loss")
 	.in_year()
-	.segment("business-type", "company"),
+	.segment("business-name", "metadata.business.company-name")
+	.segment("business-type", "trade")
+	.segment("loss-reform", "post-loss-reform")
+	.segment("territory", "uk"),
 
     accts.compare(
 	"ct-trading-profits-if-pos",
