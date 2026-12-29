@@ -348,7 +348,18 @@ accts.library.line("adjustments-entertainment", "Entertainment expense added bac
 
 ### Mapping Custom Computations
 
-In `mapping.jsonnet`:
+The detailed P&L reports gross wages (`salaries`, `uk-core:WagesSalaries`)
+separately from employer's National Insurance (`social-security-costs`,
+`uk-core:SocialSecurityCosts`). Employee NIC deductions stay in gross wages.
+
+When upgrading a custom mapping:
+
+- Move employer NIC out of `salaries` or `taxes` into `social-security-costs`.
+  The default account is `Expenses:Emoluments:Employer's NICs`. If your book
+  has no employer NIC account, set `"social-security-costs": []` in `line_inputs`.
+- If you replace `total-costs` and include `salaries`, also include
+  `social-security-costs` exactly once. To add expenses without replacing the
+  default list, use `+:` as in this `mapping.jsonnet` example:
 
 ```jsonnet
 {
@@ -358,11 +369,7 @@ In `mapping.jsonnet`:
     },
 
     compound_inputs +: {
-        "total-costs": [
-            "salaries", "pensions", "accountancy",
-            // ... existing items
-            "entertainment", "shipping"
-        ],
+        "total-costs" +: ["entertainment", "shipping"],
         "ct-trading-profits-raw": [
             "profit-loss-per-accounts",
             "ct-annual-investment-allowance",

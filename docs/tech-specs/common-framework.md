@@ -109,11 +109,8 @@ Create `mapping.jsonnet` to connect GnuCash accounts to computations:
     },
 
     compound_inputs +: {
-        // Map computation ID to other computation IDs
-        "total-costs": [
-            "salaries", "pensions", "office",
-            "entertainment", "shipping"
-        ]
+        // Add to the existing detailed P&L costs.
+        "total-costs" +: ["entertainment", "shipping"]
     }
 }
 ```
