@@ -25,6 +25,7 @@ class Piecash:
     children = staticmethod(lambda account: account.children)
     guid = staticmethod(lambda obj: obj.guid)
     transactions = staticmethod(lambda account: (s.transaction for s in account.splits))
+    is_closing = staticmethod(lambda tx: tx.get("book_closing", 0))
     posted = staticmethod(lambda tx: tx.post_date)
     currency = staticmethod(lambda tx: tx.currency.mnemonic)
 
@@ -53,6 +54,7 @@ class Gnucash:
     children = staticmethod(lambda account: account.get_children())
     guid = staticmethod(lambda obj: obj.GetGUID().to_string())
     transactions = staticmethod(lambda account: (s.parent for s in account.GetSplitList()))
+    is_closing = staticmethod(lambda tx: tx.GetIsClosingTxn())
     posted = staticmethod(lambda tx: tx.GetDate().date())
     currency = staticmethod(lambda tx: tx.GetCurrency().get_mnemonic())
 
@@ -143,7 +145,8 @@ def prepare(config, reader):
                 key = api.guid(tx)
                 if key not in seen and api.posted(tx) <= last:
                     seen.add(key)
-                    yield tx
+                    if not api.is_closing(tx):
+                        yield tx
 
     # Transfers between a foreign bank and an income, expense or equity
     # account in that currency need no trading split. Revaluing the original
@@ -151,7 +154,7 @@ def prepare(config, reader):
     # Check the whole chart, including postings before the first period.
     for account in tree(api.root(reader)):
         name = api.foreign_nominal(account, reader.currency)
-        if name and any(api.posted(tx) <= last for tx in api.transactions(account)):
+        if name and next(transactions([account]), None) is not None:
             raise ValueError(f"Foreign income, expense or equity account {name!r} has postings "
                              f"through {last}; use {reader.currency} for these accounts")
 

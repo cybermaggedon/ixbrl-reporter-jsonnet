@@ -139,6 +139,9 @@
 	    "Revenue:Sales"
 	],
 
+	// GnuCash can create this account on the first Close Book.
+	"retained-earnings": ["Equity:Retained Earnings"],
+
 	"profit-loss": [
 	    "Revenue",
 	    "Expenses"
