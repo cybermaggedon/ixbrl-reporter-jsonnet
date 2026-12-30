@@ -39,6 +39,12 @@ base + {
 	frs102(c)::
 	    $.config() +
 	    {
+		// Build the note once from the final metadata. Balance-sheet pages
+		// refer to it by name, even if they were built before with_metadata().
+		local loans = (import "frs102/director-loans.libsonnet").disclosure(
+		    if std.objectHasAll(self, "metadata") then self else c
+		),
+
 		report +: {
 		    "accounting-standards": "none",
 		    "accounts-status": "none",
@@ -46,8 +52,9 @@ base + {
 		    "title": "none",
 		    local comps = import "frs102/frc102-computations.jsonnet",
 		    local ws = import "frs102/frc102-worksheets.jsonnet",
-		    "computations": comps($),
-		    "worksheets": ws,
+		    "computations": comps($) + loans.computations,
+		    "worksheets": ws + loans.worksheets,
+		    "director-loan-note": loans.content,
 		},
 
 		with_metadata(m):: self + {
@@ -67,12 +74,33 @@ base + {
 		    report +: { "accounts-type": val }
 		},
 
+		with_currency_trading(account="Trading:CURRENCY")::
+		    (import "gnucash-trading.libsonnet")($, self, account, dpl=false),
+
 		with_title(val):: self + {
 		    report +: { "title": val }
 		}
 
 	    } +
-	    $.taxonomy("frs102"),
+	    $.taxonomy("frs102") + {
+		// Use the final metadata, including any supplied by with_metadata.
+		// Report-only templates do not yet know their reporting periods.
+		local source = if std.objectHasAll(self, "metadata") then self else c,
+		local meta = if std.objectHasAll(source, "metadata") then source.metadata else {},
+		local periods = if std.isObject(meta) && std.objectHasAll(meta, "accounting") &&
+		    std.isObject(meta.accounting) &&
+		    std.objectHasAll(meta.accounting, "periods") then meta.accounting.periods else [],
+		report +: {
+		    taxonomy +: if std.length(periods) == 1 then {
+			local prior = [m.id for m in super.metadata if m.context == "previous-period"],
+			contexts: [ctx for ctx in super.contexts if ctx.id != "previous-period"],
+			metadata: [m for m in super.metadata if m.context != "previous-period"],
+			"document-metadata": [
+			    id for id in super["document-metadata"] if !std.member(prior, id)
+			],
+		    } else {},
+		},
+	    },
 
 	"title-page"(c)::
 	    local obj = import "frs102/title-page.libsonnet";
