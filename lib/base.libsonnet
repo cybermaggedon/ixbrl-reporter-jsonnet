@@ -30,38 +30,40 @@
 	    local clib = import "lib/computations.libsonnet";
 	    self + {
 		report +: {
-		    // Inherited rows may depend on a backend selected later.
-		    computations: clib.update(super.computations, updates)
+		    // Later updates must not change the order an intervening edit
+		    // sees. Only unresolved dependencies can wait for another batch.
+		    local batch = if "computationBatch" in super
+		                  then super.computationBatch + 1 else 1,
+		    computationBatch:: batch,
+		    computations: clib.update(
+		        super.computations, updates, strict=batch == self.computationBatch
+		    )
 		}
 	    },
 
+	// Read the inherited worksheets on the final report so later
+	// metadata changes still reach the underlying worksheet list.
 	delete_worksheet(id)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .delete(id);
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).delete(id).val
 		}
 	    },
 
 	replace_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .replace(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).replace(id, val).val
 		}
 	    },
 
 	insert_worksheet(id, val)::
 	    local modify = import "lib/modify.libsonnet";
-	    local ws = modify(self.report.worksheets)
-	        .insert_after(id, val).val;
 	    self + {
 		report +: {
-		    worksheets: ws
+		    worksheets: modify(super.worksheets).insert_after(id, val).val
 		}
 	    },
 
@@ -237,7 +239,21 @@
 
     round(id, description):: $.computation(id, description) + {
 	kind: "round",
-	down():: self + { direction: "down" },
+	// ixbrl-reporter through 1.3.1 truncates the raw float with int().
+	// Remove sub-millionth noise before truncation, not real fractions
+	// such as a 130% deduction. Both power-of-two rescalings are exact.
+	down():: self + {
+	    local amount = super.input,
+	    local scale = std.pow(2, 20),
+	    direction: "down",
+	    input: {
+	        kind: "factor", factor: 1 / scale,
+	        input: {
+	            kind: "round", direction: "nearest",
+	            input: { kind: "factor", factor: scale, input: amount },
+	        },
+	    },
+	},
 	up():: self + { direction: "up" },
 	nearest():: self + { direction: "nearest" },
         input: $.compound_inputs(self.id),

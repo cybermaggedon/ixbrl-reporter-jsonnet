@@ -98,7 +98,7 @@
         "kind": "simple",
         "description": "Corporation tax",
         "computations": [
-            "corporation-tax-paid"
+            "tax"
         ]
     },
     {

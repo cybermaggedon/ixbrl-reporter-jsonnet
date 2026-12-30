@@ -20,8 +20,8 @@ This example generates an **FRS-105 Micro-Entity** report with the following cha
 
 - **Accounting Standard**: FRS-105 (Micro-entities)
 - **Audit Status**: Audit-exempt with no accountants' report
-- **Report Type**: Abridged accounts
-- **Content**: Balance sheet only (P&L and cash flow sections are commented out)
+- **Report Type**: Filleted accounts for Companies House
+- **Content**: Balance sheet and notes, without the profit and loss account
 
 ## Key Configuration Elements
 

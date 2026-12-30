@@ -2,9 +2,8 @@
 //
 // This is for an FRS-105 / Unaudited micro-entity annual accounts report.
 // This is appropriate for filing with UK Companies House as an annual report.
-// The micro-entity report is kinda bare, an abridged balance sheet.
-// Companies are still 'supposed' to product a non-abridged report for
-// members, which this would not meet.
+// This filleted copy omits the profit and loss account. Members and
+// HMRC need the full accounts.
 //
 // FRS-102/FRS-105 does not include a great deal of detail for
 // profit/loss detailed expenses.  Those details wouldn't appear in the
@@ -29,8 +28,7 @@ local elts = {
     // Accounts status = no audit, no accountants report
     "accounts_status": "audit-exempt-no-accountants-report",
 
-    // Abridged
-    "accounts_type": "abridged-accounts",
+    "accounts_type": "filleted-accounts",
 
     // Title of report
     "title": "Unaudited Micro-Entity Accounts",

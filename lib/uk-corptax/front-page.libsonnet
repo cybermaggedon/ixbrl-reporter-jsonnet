@@ -1,5 +1,10 @@
 {
-    element(c):: {
+    element(c)::
+	local accounting = std.get(std.get(c, "metadata", {}), "accounting", {});
+	local accountsPeriod = if std.objectHas(accounting, "statutory-period")
+	    then "metadata.accounting.statutory-period"
+	    else "metadata.accounting.periods.0";
+	{
 	"kind": "page",
 	"elements": [
 	    {
@@ -43,7 +48,7 @@
 			"description": "Start of accounts period",
 			"field": "-",
 			"id": "account-period-start",
-			"key": "metadata.tax.period.start",
+			"key": accountsPeriod + ".start",
 			"kind": "config-date"
 		    },
 		    {
@@ -51,7 +56,7 @@
 			"description": "End of accounts period",
 			"field": "-",
 			"id": "account-period-end",
-			"key": "metadata.tax.period.end",
+			"key": accountsPeriod + ".end",
 			"kind": "config-date"
 		    },
 		    {
