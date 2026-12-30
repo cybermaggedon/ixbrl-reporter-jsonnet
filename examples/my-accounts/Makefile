@@ -19,7 +19,8 @@ TEMPLATE=my_accounts
 #INPUTS=$(wildcard ${TEMPLATE}/*)
 JSONNET ?= ../ixbrl-reporter-jsonnet
 GNUCASH_FILE=real-world/real-world.gnucash
-CT_SRC=my_accounts/corptax.jsonnet  my_accounts/comps-ct.jsonnet my_accounts/mapping-ct.jsonnet my_accounts/metadata-ct.jsonnet
+CT_SRC=my_accounts/corptax.jsonnet my_accounts/comps-ct.jsonnet my_accounts/mapping-ct.jsonnet\
+	my_accounts/metadata-ct.jsonnet my_accounts/metadata.jsonnet
 CH_SRC=my_accounts/accts.jsonnet my_accounts/comps-accts.jsonnet my_accounts/logo.jsonnet\
 	my_accounts/mapping-accts.jsonnet my_accounts/metadata.jsonnet my_accounts/signature.jsonnet
 
@@ -42,7 +43,7 @@ accts.json: ${CH_SRC}
 	ixbrl-reporter $< report ixbrl > $@
 
 %.json: ${TEMPLATE}/%.jsonnet
-	jsonnet $< -J ${JSONNET}  > $@
+	jsonnet $< -J ${JSONNET} -o $@
 
 
 

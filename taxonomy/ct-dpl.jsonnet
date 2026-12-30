@@ -8,7 +8,7 @@
         {
             "id": "report-period",
             "from": "business",
-            "period": "metadata.accounting.periods.0",
+            "period": "metadata.tax.period",
             "segments": [
                 {
                     "business-type": "company"
@@ -18,7 +18,7 @@
         {
             "id": "management-expenses-period",
             "from": "business",
-            "period": "metadata.accounting.periods.0",
+            "period": "metadata.tax.period",
             "segments": [
                 {
                     "business-type": "management-expenses"
@@ -38,7 +38,7 @@
         {
             "id": "trade-period",
             "from": "business",
-            "period": "metadata.accounting.periods.0",
+            "period": "metadata.tax.period",
             "segments": [
                 {
                     "business-name": "metadata.business.company-name"

@@ -76,14 +76,15 @@ test.suite({
         expect: true
     },
 
-    // Test period references point to metadata
-    testPeriodReferences: {
-        local period_contexts = std.filter(function(ctx) std.objectHas(ctx, 'period'), taxonomy.contexts),
-        local valid_period_refs = std.all([
-            std.startsWith(ctx.period, 'metadata.accounting.periods')
-            for ctx in period_contexts
+    // Fixed return facts must cover the same period as computed amounts.
+    testReturnPeriods: {
+        local charge = (import "lib/uk-corptax/tax-chargeable.libsonnet").element({metadata: {}}),
+        local facts = charge.elements[0].facts,
+        local amount = [f for f in facts if f.field == "345"][0],
+        actual: std.all([
+            ctx.period == amount["period-config"]
+            for ctx in taxonomy.contexts if std.objectHas(ctx, "period")
         ]),
-        actual: valid_period_refs,
         expect: true
     }
 })
