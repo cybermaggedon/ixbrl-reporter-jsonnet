@@ -24,6 +24,7 @@ cfgs="unaud-micro.jsonnet unaud-micro-rev.jsonnet aud-micro.jsonnet
     ct.jsonnet esef-en.jsonnet esef-fr.jsonnet"
 
 python3 test-examples/test_non_trading_interest.py || exit 1
+python3 test-examples/test_vat_control.py || exit 1
 
 for cfg in ${cfgs}
 do

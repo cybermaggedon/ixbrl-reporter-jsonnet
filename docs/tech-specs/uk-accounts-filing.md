@@ -306,6 +306,37 @@ Capital and Reserves
   └── Corporation Tax
 ```
 
+### Net VAT control balance
+
+If input VAT, output VAT and settlements belong to one VAT balance, add
+this entry to the FRS accounts mapping:
+
+```jsonnet
+{
+    line_inputs +: {
+        "vat-control": ["VAT"],
+    },
+}
+```
+
+For each balance-sheet date, a net debit is a VAT receivable in current
+assets and a net credit is included in other creditors due within one year.
+A zero balance contributes to neither. The cash-flow statement uses the
+change in each side between opening and closing, not the gross VAT postings.
+Omit `vat-control` to keep the existing gross presentation.
+
+Map a GnuCash parent once, or list disjoint accounts for the same control
+balance. The standard debtor, creditor and working-capital lines exclude
+those accounts and their children. For CSV, use disjoint prefixes: `VAT:`
+includes `VAT:Input` but not `VAT fees`. Use explicit account paths, not
+renderer references. Keep bills already transferred to `Accounts Payable`
+and refunds transferred to `Assets:VAT Repayments Due` separate. Set
+`"vat-refund-due": []` if there is no separate refund account.
+
+Separate refunds count only in the receivables movement. If `trade-payables`
+includes a parent of a refund account, map the individual payable accounts
+instead so that unrelated balances are not dropped.
+
 ## Key Computations
 
 ### Balance Sheet Computations
