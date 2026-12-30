@@ -388,66 +388,89 @@ Notes:
 
 ## 6. Non-trade income: bank interest and CT600 box 170
 
-Bank interest is a non-trading loan relationship credit (CT600 box
-170), not trade income, but it sits inside profit-per-accounts.  To
-report it correctly, deduct it from the trade computation and add it
-back as non-trade income:
+Use this for interest **outside the trade**, not card cashback or trading
+income. Keep it in the detailed P&L but out of turnover. In the sample
+book, replace the `Income` parent with the trading accounts in your mapping:
 
 ```jsonnet
-// Deduct from trading profit.  This concept lives in the trade
-// hypercubes and needs the full trade dimensional signature (see
-// section 7).
+line_inputs +: {
+    income: ["Income:Sales", "Income:Misc"],
+},
+```
+
+Call the helper once on the corporation tax report:
+
+```jsonnet
+.with_non_trading_interest(bank=["Income:Interest"])
+```
+
+For HMRC repayment interest use `non_bank=["Income:Repayment interest"]`.
+If you have both kinds you **must** supply both lists in the same call.
+Use explicit, distinct account paths: GnuCash includes subaccounts and CSV
+matches any prefix. The tax worksheet shows interest for each displayed
+period. Use the return period's amount for box 170, not a comparative.
+If the worksheet does not cover the return dates, see the manual option below.
+
+For example, £1,000 trading profit and £98 interest give £1,098 profit
+per accounts. Deduct £98 from the trade and include it once in box 170.
+A net debit of £10 instead gives £990 per accounts: add back £10, leaving
+£1,000 trading profit and zero in box 170. The helper does **not** claim
+deficit relief. Review any current or carried-forward deficit separately.
+
+### Manual alternative
+
+For custom calculations, use these rows **instead of** the helper. This
+example assumes the DPL already includes the interest once outside turnover
+and the account contains only credits. Add to your computations:
+
+```jsonnet
 accts.library.line(
     "adjustments-non-trading-loan-relationship-credits-per-accounts",
-    "Less: non-trading loan relationship credits (bank interest)"
+    "Less: non-trading interest credits"
 )
-    .in_year()
-    .reverse_sign()
+    .in_year().reverse_sign()
     .segment("business-name", "metadata.business.company-name")
     .segment("business-type", "trade")
     .segment("loss-reform", "post-loss-reform")
     .segment("territory", "uk"),
 
-// Report as box 170 income.
 accts.library.line(
     "profits-and-gains-from-non-trading-loan-relationships",
-    "Non-trading loan relationship profits (bank interest)"
-)
-    .in_year()
-    .segment("business-type", "company"),
+    "Non-trading interest profits (box 170)"
+).in_year().segment("business-type", "company"),
 ```
 
-with the mapping additions:
+Extend your mappings without dropping existing allowances and adjustments:
 
 ```jsonnet
 line_inputs +: {
-    "adjustments-non-trading-loan-relationship-credits-per-accounts": [
-        "Income:Interest",
-    ],
-    "profits-and-gains-from-non-trading-loan-relationships": [
-        "Income:Interest",
-    ],
+    "adjustments-non-trading-loan-relationship-credits-per-accounts": ["Income:Interest"],
+    "profits-and-gains-from-non-trading-loan-relationships": ["Income:Interest"],
 },
 compound_inputs +: {
-    "ct-trading-profits-raw": [
-        // ...existing members...,
-        "adjustments-non-trading-loan-relationship-credits-per-accounts",
-    ],
-    "profits-before-other-deductions-and-reliefs": [
-        "ct-net-trading-profits",
-        "profits-and-gains-from-non-trading-loan-relationships",
-    ],
+    "ct-trading-profits-raw" +: ["adjustments-non-trading-loan-relationship-credits-per-accounts"],
+    "profits-before-other-deductions-and-reliefs" +: ["profits-and-gains-from-non-trading-loan-relationships"],
 },
 ```
 
-The FY1/FY2 rows of the CT600 (boxes 335/385) apportion box 315 --
-the total profits chargeable -- so recent library versions point the
-FY apportionment at `total-profits-chargeable-to-corporation-tax`.
-If yours apportions `ct-net-trading-profits`, box 335 will not
-reconcile to box 315 once box 170 income exists.
+Include the second row on the tax worksheet. The first row is a deduction
+in the calculation, but the tagged credit is positive. Set
+`"adjustments-non-trading-loan-relationship-credits-per-accounts": true`
+in `.include_sign_reverse()`. If the worksheet does not cover the return
+period (for example, long accounts), include this fact in your profits table:
 
-Fill box 170 in the form values by hand (`ct600
---output-form-values` does not seed it from older computations).
+```jsonnet
+{
+    id: "profits-and-gains-from-non-trading-loan-relationships",
+    computation: "profits-and-gains-from-non-trading-loan-relationships",
+    context: "report-period", field: "170", kind: "computation",
+    description: "Non-trading loan relationship profits",
+    "period-config": "metadata.tax.period",
+}
+```
+
+Check that the financial-year allocations use total chargeable profits
+(box 315), not just net trading profits (box 165).
 
 ## 7. iXBRL dimensions on adjustment facts
 

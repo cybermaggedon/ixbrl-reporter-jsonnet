@@ -26,7 +26,8 @@
 	],
 
     is_met:: function(a, b)
-       std.setDiff(std.set(a), std.set(b)) == [],
+       local known(id) = if std.isArray(b) then std.member(b, id) else std.objectHas(b, id);
+       std.length([id for id in a if !known(id)]) == 0,
 
     met:: function(comps, base)
        [
@@ -40,42 +41,42 @@
 	   if !self.is_met(v.inputs, base)
        ],
 
-    divide::function(comps, base)
+    divide::function(comps, base, strict=true)
 
-       local m = $.met(comps, base);
-       local nm = $.not_met(comps, base);
+       // Index once per dependency level, not once per row in each pass.
+       local available = { [id]: true for id in base };
+       local m = $.met(comps, available);
+       local nm = $.not_met(comps, available);
 
        local new_base = base + [v.id for v in m];
 
-       assert m != [] : "Dependency error A";
-
-       if nm == []
+       // Keep the normal dependency order for every reachable row. If a
+       // later batch can still supply inputs, retain the blocked tail as-is.
+       if m == [] then
+           assert !strict || comps == [] : "Dependency error A";
+           comps
+       else if nm == []
        then
            m
        else
-           m + self.divide(nm, new_base),
+           m + self.divide(nm, new_base, strict),
 
-    dep_order_ids:: function(comps)
+    dep_order_ids:: function(comps, strict=true)
        local dep_map = $.comp_deps(comps);
-       local ord_map = self.divide(dep_map, []);
+       local ord_map = self.divide(dep_map, [], strict);
        [v.id for v in ord_map],
 
+    by_id:: function(comps)
+        { [v.id]: v for v in comps },
+
+    order_by_id:: function(map, comps=[map[id] for id in std.objectFields(map)], strict=true)
+        [map[id] for id in self.dep_order_ids(comps, strict)],
+
     order:: function(comps)
-       local map = { [v.id]: v for v in comps };
-       local dep_order = self.dep_order_ids(comps);
-       [ map[v] for v in dep_order ],
+        self.order_by_id(self.by_id(comps), comps),
 
-    update:: function(base, updates)
-
-       local base_map = { [v.id]: v for v in base };
-       local all_map = base_map + { [v.id]: v for v in updates };
-
-       local base_ids = std.set([v.id for v in base]);
-       local all_ids = std.setUnion(base_ids, std.set([v.id for v in updates]));
-
-       local comb = [ all_map[id] for id in all_ids ];
-
-       self.order(comb),
+    update:: function(base, updates, strict=true)
+        self.order_by_id(self.by_id(base) + self.by_id(updates), strict=strict),
 
 }
 

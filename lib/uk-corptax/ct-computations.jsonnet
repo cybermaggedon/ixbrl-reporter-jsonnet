@@ -42,11 +42,8 @@ local charge(key, title, rate) =
 
     accts.group("ct-turnover", "Turnover / revenue").in_year(),
 
-    accts.group("gross-profit-raw", "Gross profit unrounded").in_year(),
-    
-    accts.round("gross-profit-round", "Gross profit")
-	.down()
-	.in_year(),
+    // Keep pence in profit per accounts. Round taxable profit after adjustments.
+    accts.sum("gross-profit-raw", "Gross profit").in_year(),
 
     accts.line("salaries", "Salaries")
 	.in_year()
@@ -151,7 +148,7 @@ local charge(key, title, rate) =
 	.segment("loss-reform", "post-loss-reform")
 	.segment("territory", "uk"),
 
-    accts.group("ct-trading-profits-raw", "Taxable profits")
+    accts.group("ct-trading-profits-raw", "Adjusted trading profit or loss")
 	.in_year()
 	.segment("business-type", "company"),
 
@@ -169,7 +166,7 @@ local charge(key, title, rate) =
 	.less()
 	.in_year(),
 
-    accts.round("ct-trading-profits", "Taxable profits")
+    accts.round("ct-trading-profits", "Taxable trading profits")
 	.down()
 	.in_year()
 	.segment("business-type", "company"),
@@ -187,7 +184,7 @@ local charge(key, title, rate) =
 
     accts.sum(
 	"ct-net-trading-profits",
-        "Profits chargeable to corporation tax"
+        "Net trading profits"
     )
 	.in_year()
 	.segment("business-type", "company"),
@@ -228,7 +225,7 @@ local charge(key, title, rate) =
 	"ct-profit-before-tax-fy1-raw",
 	"FY1 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy1")
 	.in_year()
     	.segment("business-type", "company"),
@@ -242,7 +239,7 @@ local charge(key, title, rate) =
 	"ct-profit-before-tax-fy2-raw",
 	"FY2 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy2")
 	.in_year()
     	.segment("business-type", "company"),
@@ -253,7 +250,7 @@ local charge(key, title, rate) =
     	.segment("business-type", "company"),
 ]) + [
 
-    accts.group("ct-profit-before-tax-total", "Profits, by financial year")
+    accts.group("ct-profit-before-tax-total", "Profits chargeable to corporation tax by financial year")
 	.in_year()
     	.segment("business-type", "company"),
 

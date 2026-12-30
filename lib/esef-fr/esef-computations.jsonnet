@@ -117,7 +117,11 @@ function(accts)
     )
 	.at_end(),
 
-    accts.line("income-tax-paid", "Imp\u00f4ts sur le revenu").in_year(),
+    accts.line("tax-payable-movement", "Variation de l'impôt sur le revenu à payer")
+        .in_year()
+        .reverse_sign(),
+
+    accts.sum("income-tax-paid", "Impôts sur le revenu payés").in_year(),
 
     accts.line(
         "depreciation-adjustment",
