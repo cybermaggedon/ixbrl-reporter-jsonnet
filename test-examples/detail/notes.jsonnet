@@ -493,11 +493,14 @@
                                                         "content": "This period"
                                                     },
                                                     {
-                                                        "tag": "td",
-                                                        "attributes": {
-                                                            "class": "period periodname"
-                                                        },
-                                                        "content": "Previous period"
+                                                        "ifdef": "metadata.accounting.periods.1",
+                                                        "content": {
+                                                            "tag": "td",
+                                                            "attributes": {
+                                                                "class": "period periodname"
+                                                            },
+                                                            "content": "Previous period"
+                                                        }
                                                     }
                                                 ]
                                             },
@@ -519,11 +522,14 @@
                                                         "content": "expand:~[average-employees-this]"
                                                     },
                                                     {
-                                                        "tag": "td",
-                                                        "attributes": {
-                                                            "class": "period value"
-                                                        },
-                                                        "content": "expand:~[average-employees-previous]"
+                                                        "ifdef": "metadata.accounting.periods.1",
+                                                        "content": {
+                                                            "tag": "td",
+                                                            "attributes": {
+                                                                "class": "period value"
+                                                            },
+                                                            "content": "expand:~[average-employees-previous]"
+                                                        }
                                                     }
                                                 ]
                                             }

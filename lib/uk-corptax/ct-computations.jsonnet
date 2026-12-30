@@ -1,4 +1,17 @@
-function(accts)
+function(accts, metadata={})
+
+// Tax rates (percent, e.g. 19 or 25) for the FY1/FY2 tax
+// computations, taken from metadata.tax.fy1.rate / metadata.tax.fy2.rate
+// when present, 19 otherwise (the historical hard-coded behaviour).
+local fy1_rate = if std.objectHas(metadata, "tax")
+    && std.objectHas(metadata.tax, "fy1")
+    && std.objectHas(metadata.tax.fy1, "rate")
+    then metadata.tax.fy1.rate else 19;
+local fy2_rate = if std.objectHas(metadata, "tax")
+    && std.objectHas(metadata.tax, "fy2")
+    && std.objectHas(metadata.tax.fy2, "rate")
+    then metadata.tax.fy2.rate else 19;
+
 [
 
     // FIXME: CT vs FRS definition
@@ -11,11 +24,8 @@ function(accts)
 
     accts.group("ct-turnover", "Turnover / revenue").in_year(),
 
-    accts.group("gross-profit-raw", "Gross profit unrounded").in_year(),
-    
-    accts.round("gross-profit-round", "Gross profit")
-	.down()
-	.in_year(),
+    // Keep pence in profit per accounts. Round taxable profit after adjustments.
+    accts.sum("gross-profit-raw", "Gross profit").in_year(),
 
     accts.line("salaries", "Salaries")
 	.in_year()
@@ -120,7 +130,7 @@ function(accts)
 	.segment("loss-reform", "post-loss-reform")
 	.segment("territory", "uk"),
 
-    accts.group("ct-trading-profits-raw", "Taxable profits")
+    accts.group("ct-trading-profits-raw", "Adjusted trading profit or loss")
 	.in_year()
 	.segment("business-type", "company"),
 
@@ -138,7 +148,7 @@ function(accts)
 	.less()
 	.in_year(),
 
-    accts.round("ct-trading-profits", "Taxable profits")
+    accts.round("ct-trading-profits", "Taxable trading profits")
 	.down()
 	.in_year()
 	.segment("business-type", "company"),
@@ -156,7 +166,7 @@ function(accts)
 
     accts.sum(
 	"ct-net-trading-profits",
-        "Profits chargeable to corporation tax"
+        "Net trading profits"
     )
 	.in_year()
 	.segment("business-type", "company"),
@@ -176,9 +186,24 @@ function(accts)
     	.segment("business-type", "company"),
 
     accts.group(
+	"total-profits-chargeable-to-corporation-tax-raw",
+	"Profits chargeable to Corporation Tax (unrounded)"
+    )
+	.in_year()
+        .segment("business-type", "company"),
+
+    // CT600 box 315 is a whole-pound figure, and the FY apportionment
+    // rows (ct-profit-before-tax-fy1/fy2) are rounded individually while
+    // tagging the same ct-comp:TotalProfitsChargeableToCorporationTax
+    // concept via ct-profit-before-tax-total.  If any pence reach this
+    // computation, the two facts diverge and HMRC (ChRIS) rejects the
+    // submission: error 3314, "Inconsistent duplicate fact values".
+    // Rounding down here keeps every use of the concept whole-pound.
+    accts.round(
 	"total-profits-chargeable-to-corporation-tax",
 	"Profits chargeable to Corporation Tax"
     )
+	.down()
 	.in_year()
         .segment("business-type", "company"),
 
@@ -186,7 +211,7 @@ function(accts)
 	"ct-profit-before-tax-fy1-raw",
 	"FY1 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy1")
 	.in_year()
     	.segment("business-type", "company"),
@@ -200,7 +225,7 @@ function(accts)
 	"ct-profit-before-tax-fy2-raw",
 	"FY2 (raw)"
     )
-	.whole_period("metadata.accounting.periods.0")
+	.whole_period("metadata.tax.period")
 	.proportion_period("metadata.tax.fy2")
 	.in_year()
     	.segment("business-type", "company"),
@@ -210,25 +235,55 @@ function(accts)
 	.nearest()
     	.segment("business-type", "company"),
 
-    accts.group("ct-profit-before-tax-total", "Profits, by financial year")
+    accts.group("ct-profit-before-tax-total", "Profits chargeable to corporation tax by financial year")
 	.in_year()
     	.segment("business-type", "company"),
 
-    // FIXME: Should be defined as a constant somewhere else
     // FIXME: Deal with multiple tax bands
-    accts.factor("ct-tax-fy1", "FY1 (19%)")
-	.with_factor(-0.19)
+    accts.factor("ct-tax-fy1", "FY1 (" + std.toString(fy1_rate) + "%)")
+	.with_factor(-fy1_rate / 100)
 	.in_year()
 	.reverse_sign()
     	.segment("business-type", "company"),
 
-    accts.factor("ct-tax-fy2", "FY2 (19%)")
-	.with_factor(-0.19)
+    accts.factor("ct-tax-fy2", "FY2 (" + std.toString(fy2_rate) + "%)")
+	.with_factor(-fy2_rate / 100)
 	.in_year()
 	.reverse_sign()
     	.segment("business-type", "company"),
 
     accts.group("ct-tax-total", "Corporation tax chargeable")
+	.in_year()
+    	.segment("business-type", "company"),
+
+    // Marginal relief (CT600 box 435).  The box was relabelled from
+    // "Marginal relief for ring fence trades" to plain "Marginal relief"
+    // from April 2023, when marginal relief for profits between the small
+    // profits and main rate limits was reintroduced; the taxonomy concept
+    // keeps the legacy name.  The default is a line with no mapped
+    // accounts, i.e. zero.  To claim relief, override this computation
+    // with a constant in your computations file, e.g.:
+    //
+    //   accts.library.computation(
+    //       "marginal-rate-relief-for-ring-fence-trades-payable",
+    //       "Marginal relief"
+    //   )
+    //       .in_year()
+    //       .segment("business-type", "company")
+    //   + { kind: "constant", values: { "2026-03-31": 2921.96 } },
+    //
+    // A "constant" computation needs an entry for EVERY period the
+    // report evaluates: a report with a previous-period comparative also
+    // needs a key for that period end (typically 0).
+    //
+    // The value must be POSITIVE: tax liabilities are negative in the
+    // internal sign convention (their display sign is reversed by the
+    // taxonomy), so summing a positive relief into
+    // corporation-tax-chargeable-payable reduces the liability.
+    accts.line(
+	"marginal-rate-relief-for-ring-fence-trades-payable",
+	"Marginal relief"
+    )
 	.in_year()
     	.segment("business-type", "company"),
 

@@ -156,6 +156,11 @@ The `metadata.jsonnet` file must include corporation tax specific fields:
 
 The `fy1` and `fy2` fields define how profits are apportioned across HMRC financial years (April to March).
 
+The front page takes the accounts dates from `accounting.periods[0]` by default.
+If the computation worksheets cover only part of the statutory accounts, set
+`accounting.statutory-period` to the full accounts period (`start` and `end`).
+Keep `tax.period` and the financial-year split limited to the return period.
+
 ## Available Report Elements
 
 ### Fact Table Elements
@@ -205,6 +210,7 @@ These display detailed computation breakdowns:
 | 155 | `ct-trading-profits` |
 | 160/285 | `ct-trading-losses-brought-forward` |
 | 165 | `ct-net-trading-profits` |
+| 170 | `profits-and-gains-from-non-trading-loan-relationships` on the [tax worksheet](../README.filing.md#6-non-trade-income-bank-interest-and-ct600-box-170) |
 | 235 | `profits-before-other-deductions-and-reliefs` |
 | 300 | `profits-before-charges-and-group-relief` |
 | 315 | `total-profits-chargeable-to-corporation-tax` |
@@ -241,7 +247,7 @@ These display detailed computation breakdowns:
 |----|------|-------------|
 | `income` | line | Main trading income |
 | `ct-turnover` | group | Total turnover |
-| `gross-profit-round` | round | Gross profit (rounded down) |
+| `gross-profit-raw` | sum | Gross profit including pence |
 | `total-costs` | group | Total expenses |
 | `profit-before-tax` | group | Net profit before tax |
 
@@ -253,20 +259,22 @@ These display detailed computation breakdowns:
 | `rnd-qualifying-expenditure` | group | R&D qualifying costs |
 | `rnd-enhanced-expenditure` | factor(1.3) | R&D enhanced at 130% |
 | `profit-loss-per-accounts` | sum | Profit per accounts |
-| `ct-trading-profits-raw` | group | Taxable profits before rounding |
+| `ct-trading-profits-raw` | group | Adjusted trading profit or loss before rounding |
 
 ### Tax Calculation
 
 | ID | Type | Description |
 |----|------|-------------|
-| `ct-trading-profits` | round | Taxable profits (rounded) |
+| `ct-trading-profits` | round | Taxable trading profits (rounded) |
 | `ct-trading-losses` | sum | Trading losses |
 | `ct-net-trading-profits` | sum | Profits after losses b/f |
 | `ct-profit-before-tax-fy1` | apportion | FY1 profit (apportioned) |
 | `ct-profit-before-tax-fy2` | apportion | FY2 profit (apportioned) |
 | `ct-tax-fy1` | factor(-0.19) | FY1 tax at 19% |
 | `ct-tax-fy2` | factor(-0.19) | FY2 tax at 19% |
-| `ct-tax-total` | group | Total corporation tax |
+| `ct-tax-total` | group | Corporation tax before marginal relief |
+| `marginal-rate-relief-for-ring-fence-trades-payable` | line | Marginal relief (defaults to zero) |
+| `tax-payable` | sum | Corporation tax payable after relief |
 
 ## DPL Dimensions (Segments)
 
@@ -288,7 +296,9 @@ Links to DPL detail items:
 
 ### countries-regions
 
-Geographic segment:
+Use `"UK"` for UK sales and `"non-uk"` for sales outside the UK.
+Omit this dimension for totals and income without a geographic breakdown.
+
 ```jsonnet
 .segment("countries-regions", "UK")
 ```
@@ -430,7 +440,7 @@ Corporation tax rates can change between HMRC financial years (April-March). The
 
 ```jsonnet
 accts.apportion("ct-profit-before-tax-fy1-raw", "FY1 (raw)")
-    .whole_period("metadata.accounting.periods.0")
+    .whole_period("metadata.tax.period")
     .proportion_period("metadata.tax.fy1")
     .in_year()
 ```
