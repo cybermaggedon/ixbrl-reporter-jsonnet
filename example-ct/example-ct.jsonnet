@@ -146,6 +146,7 @@ local accts = {
     // file
     accounts:: $.library.from_element_def(elts, self)
         .with_metadata(self.metadata)
+	.with_non_trading_interest(bank=["Income:Interest"])
 
         // Merge the standard computations with the over-rides we just loaded.
 	.include_computations(comp_updates)
