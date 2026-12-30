@@ -1,7 +1,47 @@
 local test = import "jsonnetunit/test.libsonnet";
 local config = import "example-accts/example-accts.jsonnet";
+local full = import "example-accts/example-accts-full.jsonnet";
+
+local pages(copy) = copy.report.elements[0].elements;
+local incomeStatement(page) =
+    std.any([std.get(item, "worksheet") == "profit-and-loss" for item in page.elements]);
+local accountsType(copy) =
+    copy.report.taxonomy.segment["accounts-type"].map[copy.report["accounts-type"]];
 
 test.suite({
+    testFilingCopies: {
+        actual: [
+            [accountsType(copy), std.length(std.filter(incomeStatement, pages(copy)))]
+            for copy in [full, config]
+        ],
+        expect: [["uk-bus:FullAccounts", 1], ["uk-bus:FilletedAccounts", 0]],
+    },
+
+    testOnlyIncomeStatementIsOmitted: {
+        actual: [page for page in pages(full) if !incomeStatement(page)] == pages(config),
+        expect: true,
+    },
+
+    testPrivateCopyKeepsCompanyMetadata: {
+        actual: full.metadata,
+        expect: import "example-accts/metadata.jsonnet",
+    },
+
+    testCustomTurnoverCanDependOnANewLine: {
+        local lib = import "lib/frs105.libsonnet",
+        local company = { metadata: full.metadata },
+        local accounts = lib.unaudited_accounts(
+            company, false, full.accounts.file, full.accounts.kind,
+            computations=[
+                lib.sum("turnover", "Fees").in_year() + { inputs: ["fees"] },
+                lib.line("fees", "Consulting fees").in_year() + { accounts: ["Income:Fees"] },
+            ],
+        ),
+        local rows = accounts.report.computations,
+        actual: [row.description for row in rows if row.id == "turnover" || row.id == "fees"],
+        expect: ["Consulting fees", "Fees"],
+    },
+
     // Test that the configuration generates successfully
     testConfigIsObject: {
         actual: std.type(config),

@@ -31,18 +31,11 @@ These examples assume you have `jsonnet` and `ixbrl-reporter` installed.
 You can install `ixbrl-reporter` using `pip3 install ixbrl-reporter`.
 Use whatever comes with your OS to install `jsonnet`.
 
-### UK micro-entity accounts for Companies House filing example
+### UK micro-entity accounts example
 
-This example produces a filleted copy of unaudited FRS 105 micro-entity
-accounts for Companies House. It omits the profit and loss account, so it
-does not replace the full accounts required for members and HMRC.
-
-FRS-102/FRS-105 does not include a great deal of detail for profit/loss
-detailed expenses.  Those details wouldn't appear in the accounts anyway, so
-you don't have to worry about the tags if you change how profit/loss is
-calculated for this report.
-
-This template has been used for real filing.
+One configuration produces two copies of the unaudited FRS 105 accounts.
+The full copy includes the income statement. The filleted copy omits that
+page and private metadata but keeps the same balance sheet and notes.
 
 See the `example-accts` directory.
 
@@ -50,7 +43,8 @@ See the `example-accts` directory.
 make -f Makefile.example-accts
 ```
 
-Output in `example-accts.xhtml`.
+- `example-accts.xhtml` — filleted copy for Companies House.
+- `example-accts-full.xhtml` — private full copy for members and HMRC.
 
 ### UK corporation tax example
 
