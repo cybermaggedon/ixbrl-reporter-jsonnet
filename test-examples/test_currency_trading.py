@@ -180,6 +180,22 @@ class CurrencyTrading(unittest.TestCase):
     def test_spent_dollars_in_foreign_equity_account(self):
         self.check_spent_dollars("EQUITY", "Equity")
 
+    def test_foreign_closing_splits_are_not_cash_flows_or_ordinary_postings(self):
+        self.add_fx(cash=True)
+        with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
+            usd = book.commodities(mnemonic="USD")
+            income = piecash.Account("USD sales", "INCOME", usd, parent=book.accounts(name="Income"))
+            retained = piecash.Account("USD reserves", "EQUITY", usd, parent=book.accounts(name="Equity"))
+            closing = piecash.Transaction(usd, post_date=date(2019, 12, 31), splits=[
+                piecash.Split(income, 100), piecash.Split(retained, -100),
+            ])
+            closing["book_closing"] = 1
+            book.save()
+
+        prior = self.results()[2019][1]
+        self.assertAlmostEqual(prior["fx-on-cash"].value, -5)
+        self.assertAlmostEqual(prior["total-capital-and-reserves"].value, prior["net-assets"].value)
+
     def test_spent_dollars_in_reporting_currency_expense_account(self):
         self.add_fx(cash=True)
         with piecash.open_book(str(self.path), readonly=False, do_backup=False) as book:
