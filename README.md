@@ -86,9 +86,9 @@ Specifications are:
 - The CT (computations) and DPL (detailed profit/loss) taxonomies which
   describe the iXBRL which this report produces.  'Computations' means
   working out how much corptax to pay, which means taking profits,
-  apply adjustments and rebates and splitting across financial years.
-  DPL means describing company profits calcuations by explaining
-  income and expenses in detail.  This report products CT and DPL in the
+  applying adjustments and rebates, and splitting the result across financial years.
+  The DPL section shows how the company calculates its profit by detailing
+  its income and expenses.  This tool includes both CT and DPL in the
   same report, but it may be possible to file them separately.
   HMRC docs says that CT/DPL filing is required, but also not mandatory
   implying you can make a CT filing without this report.  At the end of
